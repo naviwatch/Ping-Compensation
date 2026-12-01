@@ -1726,10 +1726,43 @@ local function leap_answer_due(group)
 	return false
 end
 
+-- Family F: BTTargetPouncedAction.enter moves the gutter runner's mover onto the player (bt_target_pounced_action.lua:30
+-- and :56), but a leap that has landed has none: landing switches it to snap_to_navmesh (bt_crazy_jump_action.lua:330),
+-- which takes its mover away (mover_helper.lua:45), and a client's answer can still arrive and be booked in the half
+-- second the landing lasts. So the gutter runner gets back the movement the leap flew with (setup_jump,
+-- bt_crazy_jump_action.lua:467), which the pin keeps until its own leave (bt_target_pounced_action.lua:137). The
+-- 2026-12-01 playtest crashed the host on a pin booked while the leap was landing. Returns false, with the landing's
+-- movement put back, if there is still no mover.
+local function leap_mover(unit, blackboard)
+	if Unit.mover(unit) then
+		return true
+	end
+
+	local locomotion = blackboard.locomotion_extension
+
+	-- Not killed if its mover can't be pushed clear where it landed (ai_locomotion_extension_c.lua:286): the pin moves
+	-- the mover onto the player straight after.
+	locomotion:set_movement_type("constrained_by_mover", blackboard.breed.override_mover_move_distance, true)
+
+	if Unit.mover(unit) then
+		pc.count("host_pounce_mover_back")
+		pc.log("host leap enemy=%s pinned after its landing: its mover is back", blackboard.breed.name)
+
+		return true
+	end
+
+	locomotion:set_movement_type("snap_to_navmesh")
+	pc.count("host_pounce_no_mover")
+	pc.log("host leap enemy=%s pinned after its landing, but its mover didn't come back: no pin here", blackboard.breed.name)
+
+	return false
+end
+
 -- Family F, called before BTCrazyJumpAction.run. Returns true when a modded player's screen said the leap pinned them:
 -- run then ends the leap as vanilla does when its own test finds a player, and BTTargetPouncedAction teleports the
--- gutter runner onto them and pins them (bt_target_pounced_action.lua:15). Otherwise, once the leap has landed, it
--- doesn't end (bt_crazy_jump_action.lua:322) while an answer is still due, for at most pc.GRAB_WAIT.
+-- gutter runner onto them and pins them (bt_target_pounced_action.lua:15), with its mover back if the leap had landed
+-- (leap_mover). Otherwise, once the leap has landed, it doesn't end (bt_crazy_jump_action.lua:322) while an answer is
+-- still due, for at most pc.GRAB_WAIT.
 function host.leap_before(unit, blackboard, t)
 	local group = leaps[unit]
 	local data = blackboard.jump_data
@@ -1739,9 +1772,18 @@ function host.leap_before(unit, blackboard, t)
 	end
 
 	if group.pounce then
-		data.target_unit = group.pounce
-		blackboard.target_unit = group.pounce
+		local target = group.pounce
+
 		group.pounce = nil
+
+		-- No mover, no pin: the leap goes on as vanilla's, and the client, which the host never confirms, undoes its
+		-- own pin after pc.GRAB_CONFIRM (Disablers.lua).
+		if not leap_mover(unit, blackboard) then
+			return false
+		end
+
+		data.target_unit = target
+		blackboard.target_unit = target
 
 		return true
 	end
