@@ -30,7 +30,8 @@ No playtest has yet run builds 5 to 6.2 through to the end, so this covers all o
 1. Everyone who wants the mod uses the same build, the host included. Without it on the host, nothing changes for anyone.
 2. Every player runs the same mods that change weapons. Mods that change enemies needn't match: your game copies the host's enemy data. With Deathwish, every player still needs "Cata 3 & Deathwish" enabled, and only the host switches it on.
 3. In the keep, type `/pingcomp version`. Every player should show the same text in square brackets and "Enemy data matches yours". If a game has just copied the host's enemy data, that takes a few seconds.
-4. Leave the debug log on. It is on by default in playtest builds.
+4. If chat shows an error from Ping Compensation in the keep, send your log to the developers before starting a mission.
+5. Leave the debug log on. It is on by default in playtest builds.
 
 ## What to test
 
@@ -48,7 +49,7 @@ Play Champion or higher. Over the session, play against all three factions (Skav
 10. **Losing touch** (clients). If chat says the mod lost touch with the host, mark it and note what had just happened, such as a player joining.
 11. **Watching others** (host, and clients near another player). Watch the staggers, recoils, grabs and falls other players cause. Mark any enemy or player that jumps, slides, freezes or reacts twice.
 12. **High ping** (the client with the highest ping). Mark any attack that has become too easy to avoid, above all the gutter runner's pounce, the packmaster's hook, monsters' charges and the rat ogre's leap, sweeps you backed out of, the stormfiend's warpfire and the lords' missiles.
-13. **Difficulty mods** (everyone). The host plays at least one mission with their usual difficulty mods switched on. At its start, chat may say that a player's enemy data differed from the host's and that the host's was copied. Mark it if chat says instead that hits are decided on the host, and note which mods the host had on.
+13. **Difficulty mods** (everyone). Early in the session, the host plays a mission with their usual difficulty mods switched on. At its start, chat may say that a player's enemy data differed from the host's and that the host's was copied; your staggers and kills should then still show at once. Mark it if chat says instead that hits are decided on the host, and note which mods the host had on.
 
 ## What to send back
 
