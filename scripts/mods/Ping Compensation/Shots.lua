@@ -87,6 +87,13 @@ end
 
 local gun_actions = {} -- breed name -> action name -> { action, template, intro } for its gun's actions, or false
 
+-- Build 6.2 (D72): found again once Compat.lua copies the host's enemy data here or puts this client's own back, since
+-- a gun counts by its weapon setup.
+pc.data_caches[#pc.data_caches + 1] = function ()
+	shooters = {}
+	gun_actions = {}
+end
+
 -- Build 6.1: the gun action of this name in the breed's own tree, with the ratling gun setup, its bullets' template
 -- (stormfiend_boss or stormfiend_boss_dual_intro, light_weight_projectiles.lua:44 and :83), and whether it is the rage
 -- intro's two-armed spray (BTStormfiendDualShootAction), which aims at nobody (bt_stormfiend_dual_shoot_action.lua:219).

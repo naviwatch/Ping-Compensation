@@ -1,6 +1,6 @@
 # Ping Compensation: playtest handout
 
-For the mod's developers and playtesters. This describes **build 6.1**, made on 2026-11-25. It is updated with every build that changes what you see or what to test.
+For the mod's developers and playtesters. This describes **build 6.2**, made on 2026-12-02. It is updated with every build that changes what you see or what to test.
 
 ## What the mod does
 
@@ -16,19 +16,20 @@ In this handout:
 
 ## What's new since build 4
 
-Builds 5, 5.1, 6 and 6.1 were never sent out, so this covers all four.
+No playtest has yet run builds 5 to 6.2 through to the end, so this covers all of them.
 
 - **Specials.** The packmaster's hook, the gutter runner's pounce and the Lifeleech's grab are judged on your screen, and the grab or pin starts at once. Bullets, arrows, the warpfire thrower's jet and the fire it leaves, the globadier's gas and the Blightstormer's vortex are judged from where you really are, and their damage shows at once. Your hits decide specials' staggers and kills on your screen.
 - **Monsters and lords.** Their swings, slams, charges, the rat ogre's leap, the exalted champions' thrown axe and the Chaos spawn's grab are judged on your screen, and being thrown or knocked down plays at once, also from an elite's sweep. Your hits decide monsters' staggers and kills on your screen, and a Bile Troll falls the moment your hit brings it down.
 - **Bosses' areas and explosions.** The Bile Troll's vomit, the stormfiend's warpfire, the pools and fire walls they leave, plague waves, Deathrattler's gun, enemies' explosions (the lords' missiles, standard bearers' banners, enemies that explode as they die) and the rings and death blast of the Castle Drachenfels lord are judged on your screen.
 - **Vomit and plague waves push you once**, the moment they hit you on your screen. In the normal game every player's game pushes you once more, so you are pushed harder the more people play. The form asks how it feels.
+- **Difficulty mods only the host runs** (build 6.2). When the host runs a mod that changes enemies and you don't, such as Onslaught or Dutch Spice, your game copies the host's enemy data at the start of each mission and in the keep, so your staggers and kills still show at once. Chat says so on your game and the host's.
 - **Build 4's tests carry over**, since no playtest has run them yet.
 
 ## Before you play
 
 1. Everyone who wants the mod uses the same build, the host included. Without it on the host, nothing changes for anyone.
-2. Every player runs the same mods that change enemies or weapons. With Deathwish, every player needs "Cata 3 & Deathwish" enabled, and only the host switches it on.
-3. In the keep, type `/pingcomp version`. Every player should show the same text in square brackets and "Enemy data matches yours".
+2. Every player runs the same mods that change weapons. Mods that change enemies needn't match: your game copies the host's enemy data. With Deathwish, every player still needs "Cata 3 & Deathwish" enabled, and only the host switches it on.
+3. In the keep, type `/pingcomp version`. Every player should show the same text in square brackets and "Enemy data matches yours". If a game has just copied the host's enemy data, that takes a few seconds.
 4. Leave the debug log on. It is on by default in playtest builds.
 
 ## What to test
@@ -47,6 +48,7 @@ Play Champion or higher. Over the session, play against all three factions (Skav
 10. **Losing touch** (clients). If chat says the mod lost touch with the host, mark it and note what had just happened, such as a player joining.
 11. **Watching others** (host, and clients near another player). Watch the staggers, recoils, grabs and falls other players cause. Mark any enemy or player that jumps, slides, freezes or reacts twice.
 12. **High ping** (the client with the highest ping). Mark any attack that has become too easy to avoid, above all the gutter runner's pounce, the packmaster's hook, monsters' charges and the rat ogre's leap, sweeps you backed out of, the stormfiend's warpfire and the lords' missiles.
+13. **Difficulty mods** (everyone). The host plays at least one mission with their usual difficulty mods switched on. At its start, chat may say that a player's enemy data differed from the host's and that the host's was copied. Mark it if chat says instead that hits are decided on the host, and note which mods the host had on.
 
 ## What to send back
 
@@ -84,9 +86,12 @@ Hits on plague monks or savages that should have staggered them (roughly when):
 How hard vomit and plague waves pushed you (too weak, about right or too strong):
 Attacks that felt too easy to avoid (which, roughly when):
 Chat said the mod lost touch with the host (roughly when, what had just happened):
+Chat said your enemy data differed from the host's (what it said, roughly when):
 
 HOST ONLY (skip if you were a client)
 Clients' staggers, recoils, grabs or falls that looked wrong (which enemy, roughly when):
+Difficulty mods you had switched on (which, in which missions):
+Chat said a player's enemy data differed from yours (what it said, roughly when):
 ```
 
 ## Commands
@@ -123,7 +128,7 @@ Typed into the game's chat. Every switch goes back to its default when the game 
 - An enemy at the very edge of a blast that only the host's blast reached gets the host's stagger, a moment late.
 - Your game's damage reckoning doesn't include every damage bonus the host knows about. A kill that falls short shows a moment late; one that overshoots is finished off by the host and credited to you.
 - If your game freezes or your connection stalls for more than 4 seconds, the host treats you as having no mod until you are back. Chat tells you when that happens.
-- Difficulty mods other than Deathwish that change enemies, such as Dutch Spice, aren't supported: your staggers and kills then come from the host. Weapon balance mods must match on every player's game; that isn't checked.
+- A mod that changes how an enemy behaves, not only its numbers, can't be copied to your game: your staggers and kills on that enemy then come from the host, a moment late, and chat names the enemy. If what can't be copied is shared by every enemy, such as an explosion only one game has, all your staggers and kills come from the host, and chat says so. Weapon balance mods must match on every player's game; that isn't checked.
 - When an elite's shove knocks you off balance, that part still comes from the host, a moment late. The hit and its knockback show at once.
 - When an attack reaches you but is aimed at another player, your screen judges it with the enemy facing the way the host shows it, which trails slightly.
 - Vomit and plague waves push you once, not once per player as in the normal game.
@@ -163,4 +168,4 @@ Every player's game times every enemy's staggers and recoils, so every playtest 
 | Other Beastmen (5 types) | 0 of 236 | 0 of 9 |
 <!-- tally end -->
 
-**For developers:** the message version is 16 (`VERSION` in `Shared.lua`), so build 6.1 can't play with build 6 or earlier. `CLAUDE.md` lists every hook, message and log line, and the design brief's "Checking the build 4 playtest" to "Checking the build 6.1 playtest" say what to look for in the logs.
+**For developers:** the message version is 17 (`VERSION` in `Shared.lua`), so build 6.2 can't play with build 6.1 or earlier. `CLAUDE.md` lists every hook, message and log line, and the design brief's "Checking the build 4 playtest" to "Checking the build 6.2 playtest" say what to look for in the logs.

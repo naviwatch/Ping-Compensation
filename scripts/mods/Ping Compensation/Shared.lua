@@ -1,7 +1,7 @@
 local mod = get_mod("Ping Compensation")
 
 -- Host and client must run the same VERSION. Bump it whenever any message in CLAUDE.md's "Network messages" changes.
-local VERSION = 16
+local VERSION = 17
 
 -- Playtest builds write the debug log by default, so testers don't have to remember /pingcomp debug on. Set this to
 -- false for a public release: players who want the log can still switch it on, and their choice is remembered.
@@ -206,6 +206,16 @@ end
 
 mod.pc = pc
 
+-- Build 6.2 (D72): functions that empty a cache built from the game's enemy data. Compat.lua calls them after it writes
+-- the host's data into this client's copy, and after it puts this client's own back. Each file adds its own.
+pc.data_caches = {}
+
+function pc.empty_data_caches()
+	for i = 1, #pc.data_caches do
+		pcall(pc.data_caches[i])
+	end
+end
+
 -- Every mod message sent and received is counted per mission, by name (D56), to show the network load once every
 -- enemy type is covered (T10). Every other file registers and sends through these, since this one loads first.
 local network_send = mod.network_send
@@ -257,6 +267,10 @@ function pc.find_node(node, matches, parent, depth)
 end
 
 local turn_speeds = {} -- action table -> the speed the host turns an enemy at while it runs that action (T18)
+
+pc.data_caches[#pc.data_caches + 1] = function ()
+	turn_speeds = {}
+end
 
 -- T18: the speed the host turns an enemy at during this attack. The host's locomotion keeps whatever speed a node set
 -- last (locomotion_templates_ai.lua:156). In a sequence, every run passes through each earlier node, so an attack

@@ -83,6 +83,12 @@ end
 
 local node_actions = {} -- "<breed>/<node class>" -> the action of that node in the breed's tree, or false
 
+-- Build 6.2 (D72): found again once Compat.lua copies the host's enemy data here or puts this client's own back, since
+-- a node counts by its data (the stormfiend's weapon setup).
+pc.data_caches[#pc.data_caches + 1] = function ()
+	node_actions = {}
+end
+
 local function node_action(breed, class_name, accept)
 	if not breed then
 		return nil

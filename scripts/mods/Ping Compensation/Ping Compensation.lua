@@ -351,6 +351,7 @@ local function print_stats(to_chat, as_host)
 		local modded, matching = pc.host.modded_peer_count()
 
 		out("Judged by the host after a client went quiet %d. Answers ignored %d, rejected %d. Modded clients now: %d, %d of them with your enemy data.", stat("host_judged_quiet_client"), stat("host_ignored"), stat("host_rejected"), modded, matching)
+		out("Your enemy data copied to clients (build 6.2): rounds %d, finished %d, given up %d; units sent %d in %d parts, %d characters. Per player: %s.", stat("host_data_rounds"), stat("host_data_rounds_done"), stat("host_data_rounds_failed"), stat("host_data_units_sent"), stat("host_data_parts_sent"), stat("host_data_chars_sent"), pc.compat.host_summary())
 		out("Client staggers received %d, applied %d, own animation %d, overtaken %d, refused %d, never entered %d, on a detonating globadier (which it kills) %d, refused on the client's screen (procs only) %d. Host staggers left to clients %d, answered before the host's own hit %d, followed by no client stagger or kill %d.", stat("host_stagger_received"), stat("host_stagger_applied"), stat("host_stagger_own_animation"), stat("host_stagger_overtaken"), stat("host_stagger_refused"), stat("host_stagger_not_entered"), stat("host_stagger_detonation"), stat("host_stagger_procs_only"), stat("host_stagger_left_to_client"), stat("host_left_to_client_answered_first"), stat("host_left_to_client_unanswered"))
 		out("Client kills received %d, finished off here %d, already dead here %d.", stat("host_kill_received"), stat("host_kill_finished"), stat("host_kill_already_dead"))
 		out("Trolls downed on clients' screens %d: went down here itself %d, forced %d, refused %d. Troll kills from clients made wounded here first %d. Client staggers refused for a grudge mark's stagger immunity %d; client hits on stagger-immune enemies left to vanilla %d.",
@@ -398,6 +399,7 @@ local function print_stats(to_chat, as_host)
 		out("Enemy areas on you: gas ticks %d, impacts %d; ground fire entered %d, left %d; jets judged here %d (aimed at you %d, new targets %d; hits %d, blocked %d, their target off the gun %d, ended %d); burnings started here %d, their ticks shown and sent %d (ground fire %d, jet %d; blocked %d, outside the fire %d, lost %d), host copies dropped %d, own copies released %d; vortex pulls %d, catches shown %d: confirmed %d, refused %d, never confirmed %d, undone %d.", stat("client_gas_ticks"), stat("client_gas_impacts"), stat("client_fire_entered"), stat("client_fire_left"),
 			stat("client_jets_announced"), stat("client_jets_aimed"), stat("client_jets_retargeted"), stat("client_jet_hits"), stat("client_jet_blocked"), stat("client_jet_off_target"), stat("client_jets_ended"), stat("client_burns_started"), stat("client_burn_ticks"), stat("client_burn_ticks_fire"), stat("client_burn_ticks_jet"), stat("client_burn_ticks_blocked"), stat("client_burn_ticks_outside"), stat("client_burn_ticks_lost"),
 			stat("client_burn_echo_dropped"), stat("client_burns_released"), stat("client_vortex_pulled"), stat("client_vortex_caught"), stat("client_vortex_confirmed") + stat("client_vortex_applied"), stat("client_vortex_refused"), stat("client_vortex_timeout"), stat("client_vortex_undone"))
+		out("The host's enemy data copied here (build 6.2): rounds %d, given up %d; units copied %d, not copied %d; parts sent %d, %d characters. %s.", stat("client_data_rounds"), stat("client_data_rounds_failed"), stat("client_data_units_copied"), stat("client_data_units_not_copied"), stat("client_data_parts_sent"), stat("client_data_chars_sent"), pc.compat.client_summary())
 		out("Host runs this build: %s. Enemy data: %s. Contact with the host lost %d times, VMF asked to ping again %d times.", pc.host_fresh() and "yes" or "no (nothing is shown early)", pc.compat.state(), stat("client_contact_lost"), stat("client_vmf_ping"))
 	end
 
@@ -508,20 +510,28 @@ mod:command("pingcomp", mod:localize("pingcomp_command_description"), function (
 	end
 end)
 
-local function clear()
+-- reason: why a client's copy of the host's enemy data goes back now, for the log (Compat.lua, D72).
+local function clear(reason)
 	pc.version.clear()
 	pc.host.clear()
 	pc.client.clear()
-	pc.compat.clear()
+	pc.compat.clear(reason)
 	pc.probe_tools.clear()
 	pc.timings.save()
 end
 
 -- Hooks stop running when the mod is disabled, so a swing that hasn't reached the host's damage frame yet simply
--- goes back to vanilla judging. A difficulty mod this client switched on to match its host goes off again.
+-- goes back to vanilla judging. A difficulty mod this client switched on to match its host goes off again, and from
+-- build 6.2 its own enemy data comes back in place of the host's it copied.
 mod.on_disabled = function ()
 	pc.compat.restore("Ping Compensation is disabled")
-	clear()
+	clear("Ping Compensation is disabled")
+end
+
+-- D73: every machine notes its own enemy data once every mod has loaded, so each mission's first fingerprint can log
+-- what has changed here since (a difficulty mod switched on in chat).
+mod.on_all_mods_loaded = function ()
+	pc.compat.note_loaded()
 end
 
 -- VMF calls this every frame, even while the mod is disabled. It runs first in the game's frame (Boot.game_update,
@@ -626,7 +636,7 @@ mod.on_game_state_changed = function (status, state_name)
 			summarise("the mission or keep ended")
 		end
 
-		clear()
+		clear(status == "exit" and "the mission or keep ended" or "a new mission or keep")
 
 		if status == "enter" then
 			pc.reset_stats()

@@ -2883,14 +2883,15 @@ mod:hook_safe("WeaponSystem", "send_rpc_attack_hit", function (self, damage_sour
 end)
 
 -- fingerprint and toggles: the host's enemy data fingerprint and difficulty mods; matched: whether the fingerprint this
--- client sent last was the host's (Compat.lua).
-mod:network_register("pc_hello_reply", function (sender, version, fingerprint, toggles, matched)
+-- client sent last was the host's; partial (build 6.2): whether the host takes this client's hits on the enemy types
+-- its last round copied, although its fingerprint differs (Compat.lua).
+mod:network_register("pc_hello_reply", function (sender, version, fingerprint, toggles, matched, partial)
 	if not pc.is_server() and version == pc.VERSION and sender == pc.host_peer() then
 		pc.heard_host()
 
 		host_answered = true
 
-		pc.guard("client difficulty mods", pc.compat.on_host_reply, fingerprint, toggles, matched)
+		pc.guard("client difficulty mods", pc.compat.on_host_reply, fingerprint, toggles, matched, partial)
 	end
 end)
 
@@ -2970,6 +2971,9 @@ function client.update(dt)
 			if pc.boss_areas then
 				pcall(pc.boss_areas.release_pools, local_player_unit())
 			end
+
+			-- Build 6.2: this client's own enemy data, in place of the host's it copied (D72).
+			pcall(pc.compat.put_back, "the mod switched itself off")
 		end
 
 		return

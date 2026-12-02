@@ -153,6 +153,11 @@ function host_reactions.client_decides(channel_id, attacker_unit_id, hit_unit_id
 		return nil
 	end
 
+	-- Build 6.2 (D72): an enemy type whose data a round couldn't copy to that client stays with the host.
+	if not host.peer_decides_attacks(peer, breed.name) then
+		return nil
+	end
+
 	local attacker = unit_storage:unit(attacker_unit_id)
 	local owner = attacker and Managers.player:owner(attacker)
 
@@ -643,6 +648,11 @@ local function apply_stagger(sender, id, go_id, stagger_type, duration, length, 
 	local unit = Managers.state.unit_storage:unit(go_id)
 	local blackboard = unit and BLACKBOARDS[unit]
 	local breed = blackboard and blackboard.breed
+
+	-- Build 6.2 (D72): the host staggered that player's hits on an enemy type a round couldn't copy to them itself.
+	if breed and not host.peer_decides_attacks(sender, breed.name) then
+		return refuse("the host is deciding that player's hits on " .. tostring(breed.name) .. ", whose data differs")
+	end
 
 	-- An empty animation: a stagger AiUtils.stagger refused on the client's screen (Reactions.lua), which shows nothing.
 	local procs_only = anim == ""
@@ -1641,6 +1651,11 @@ local function schedule_down(sender, id, go_id)
 
 	if not breed or not HEALTH_ALIVE[unit] or not pc.REACTION_BREEDS[breed.name] or not troll_health(unit) then
 		return refuse("not a living troll whose downs clients decide")
+	end
+
+	-- Build 6.2 (D72): a troll whose data a round couldn't copy to that client stays with the host.
+	if not host.peer_decides_attacks(sender, breed.name) then
+		return refuse("the host is deciding that player's hits on " .. tostring(breed.name) .. ", whose data differs")
 	end
 
 	downs[#downs + 1] = {

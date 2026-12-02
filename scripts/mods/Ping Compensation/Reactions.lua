@@ -67,9 +67,16 @@ local function covered_breed(unit)
 end
 
 -- Whether this client decides what this player's hits do to this enemy. The host makes the same check from this
--- client's hello (host.peer_decides_attacks), so both sides agree on who decides.
+-- client's hello (host.peer_decides_attacks), so both sides agree on who decides. From build 6.2 (D72) that goes by the
+-- enemy type: after a round copied the host's enemy data here, an enemy type it couldn't copy stays with the host.
 function reactions.decides(unit)
-	return pc.attacks and not pc.broken and pc.host_fresh() and pc.compat.matches() and unit ~= nil and covered_breed(unit) ~= nil
+	if not pc.attacks or pc.broken or not pc.host_fresh() or unit == nil then
+		return false
+	end
+
+	local breed = covered_breed(unit)
+
+	return breed ~= nil and pc.compat.decides_breed(breed.name)
 end
 
 function reactions.active()
@@ -865,6 +872,16 @@ end
 -- :437), and turn or aim again when they realign. No other node of theirs plays these animations, and their hit
 -- reactions play on each machine, not from the host.
 local shoot_lookup = {} -- breed name -> { action = its shooting action, starts = { [animation] = true } }, or false
+
+-- Build 6.2 (D72): the lookups built from the enemies' action data go when Compat.lua copies the host's data here or
+-- puts this client's own back. breed_actions holds the action tables themselves, which a copy writes into, so it stays.
+pc.data_caches[#pc.data_caches + 1] = function ()
+	stagger_lookup = {}
+	recoil_lookup = {}
+	attack_lookup = {}
+	attack_anim_lookup = {}
+	shoot_lookup = {}
+end
 
 local function shooting_of(breed)
 	local entry = shoot_lookup[breed.name]

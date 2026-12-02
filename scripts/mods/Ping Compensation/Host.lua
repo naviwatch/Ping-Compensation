@@ -63,9 +63,15 @@ local function peer_is_fresh(peer)
 end
 
 -- Whether that player's client decides what their hits do to the enemies in pc.REACTION_BREEDS (D26 to D29). Their
--- client makes the same check from the host's replies, so both sides agree on who decides.
-function host.peer_decides_attacks(peer)
-	return peer_is_fresh(peer) and peers[peer].attacks == true and peers[peer].matched == true
+-- client makes the same check from the host's replies, so both sides agree on who decides. From build 6.2 (D72), with
+-- breed_name: whether it decides its hits on that enemy type, since after a round copied this host's enemy data to it,
+-- an enemy type the round couldn't copy stays here; without: whether it decides its hits on any.
+function host.peer_decides_attacks(peer, breed_name)
+	if not peer_is_fresh(peer) or peers[peer].attacks ~= true then
+		return false
+	end
+
+	return peers[peer].matched == true or pc.compat.host_partial(peer, breed_name)
 end
 
 -- The peer whose own screen judges what reaches this player unit, if any: a remote human player whose client has said
@@ -2695,7 +2701,8 @@ end
 host.player_name = player_name
 
 -- fingerprint: the client's fingerprint of its enemy data (Compat.lua). Only a client whose enemy data is the host's
--- decides its own hits (D34); the host and that player are told when that changes.
+-- decides its own hits (D34). From build 6.2 (D72) a client whose data differs gets a round that copies this host's
+-- data to it (Compat.lua, which also tells both players when it differs or matches again).
 mod:network_register("pc_hello", function (sender, version, attacks, fingerprint)
 	-- A host that has switched itself off no longer applies what its clients decide, so it stops replying: they stop
 	-- judging within pc.PEER_EXPIRY, as they do when they switch themselves off (D57 review, G1-1).
@@ -2707,35 +2714,21 @@ mod:network_register("pc_hello", function (sender, version, attacks, fingerprint
 		local own = pc.compat.fingerprint()
 		local matched = type(fingerprint) == "string" and fingerprint == own
 		local record = peers[sender] or {}
-		local now = pc.clock()
 
-		-- Their hits are decided here from the first hello that differs. The warning waits, because a difficulty mod
-		-- switched here takes a hello or two to be switched on their side as well.
-		if matched then
-			if record.warned then
-				pc.say("%s's enemy data matches yours again. Their hits are decided on their screen.", player_name(sender))
-			end
-
-			record.differs_since = nil
-			record.warned = nil
-		else
-			record.differs_since = record.differs_since or now
-
-			if not record.warned and now - record.differs_since >= pc.compat.WARN_AFTER then
-				record.warned = true
-
-				pc.say("%s's enemy data differs from yours (%s), for example a difficulty mod that one of you doesn't run. Their hits are decided here until it matches.", player_name(sender), pc.compat.differences(own, fingerprint))
-			end
-		end
-
-		record.t = now
+		record.t = pc.clock()
 		record.attacks = attacks == true
 		record.matched = matched
 		peers[sender] = record
 
+		pc.guard("host enemy data", pc.compat.host_hello, sender, fingerprint, own, matched, player_name(sender))
+
+		-- Build 6.2: whether this host takes that client's hits on the enemy types its round copied, although its
+		-- fingerprint differs.
+		local partial = not matched and pc.compat.host_partial(sender) or false
+
 		-- The client predicts nothing until it hears this: only a host with the same build applies what it decides.
 		-- It also learns the host's fingerprint and difficulty mods, and whether its own fingerprint matched.
-		mod:network_send("pc_hello_reply", sender, pc.VERSION, own, pc.compat.active_toggles(), matched)
+		mod:network_send("pc_hello_reply", sender, pc.VERSION, own, pc.compat.active_toggles(), matched, partial)
 	elseif not mismatched[sender] then
 		mismatched[sender] = true
 

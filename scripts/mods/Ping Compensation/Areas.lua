@@ -79,6 +79,11 @@ end
 
 local jet_actions = {} -- breed name -> the action of its BTWarpfireThrowerShootAction, or false
 
+-- Build 6.2 (D72): found again once Compat.lua copies the host's enemy data here or puts this client's own back.
+pc.data_caches[#pc.data_caches + 1] = function ()
+	jet_actions = {}
+end
+
 local function jet_action(breed)
 	if not breed then
 		return nil

@@ -551,8 +551,10 @@ local function list_parts(ids)
 	return parts
 end
 
+-- From build 6.2 also after a round left some enemy types different (D72): the list then leaves them out
+-- (reactions.decides), so the host staggers those itself.
 local function may_decide()
-	return pc.attacks and not pc.broken and pc.host_fresh() and pc.compat.matches()
+	return pc.attacks and not pc.broken and pc.host_fresh() and pc.compat.decides_some()
 end
 
 -- This player's blast, worked out here: the list of covered enemies this client decides, then their damage and
@@ -921,6 +923,12 @@ function blasts.target_of(aoe_damage_data)
 	local peer = owner and owner.remote and not owner.bot_player and owner.peer_id
 
 	if not peer or not recent[peer] or not aoe_damage_data.impact_position then
+		return nil
+	end
+
+	-- Build 6.2 (D72): an enemy type whose data a round couldn't copy to that client is staggered here, without waiting
+	-- for its list, which leaves it out.
+	if not pc.host.peer_decides_attacks(peer, breed.name) then
 		return nil
 	end
 
