@@ -27,9 +27,10 @@ Per animation (and for a recoil, per blocked attack): readings under 0.3 s are d
 median (an earlier animation's callback). The rest are put in groups, a new group starting wherever two readings in a
 row are more than max(0.03 s, 2.5%) apart. The value is the median of the lowest group with at least a twentieth of
 the readings, with how many readings it has. Higher groups are listed, and so is a chosen group wider than 8%, which
-may run into readings taken too fast. If the readings taken at normal speed split into groups of their own, the
-animation isn't shipped until the key it depends on is known, and is listed; it is written as false, so no machine
-learns a blend of the two either (Timings.lua). Recoils are never played faster, so all
+may run into readings taken too fast. If the readings taken at normal speed split into groups of their own, or their
+lowest group is a small one beside a bigger one, the animation isn't shipped until the key it depends on is known, and
+is listed; it is written as false, so no machine learns a blend of the two either (Timings.lua). Recoils are never
+played faster, so all
 their readings count as taken at normal speed, and none comes out too long from a speed it didn't reach. So for a
 recoil (D51) the value is the median of the biggest group instead, the longer one when the biggest groups tie, even
 when its readings split (a recoil is never written as false): a lone low reading is an earlier animation's callback,
@@ -106,6 +107,20 @@ NAMES = {
     "beastmen_bestigor": "Bestigor",
     "beastmen_standard_bearer": "Standard bearer",
     "beastmen_standard_bearer_crater": "Standard bearer (crater)",
+    "beastmen_minotaur": "Minotaur",
+    "beastmen_ungor_archer": "Ungor archer",
+    "chaos_corruptor_sorcerer": "Lifeleech",
+    "chaos_spawn": "Chaos spawn",
+    "chaos_spawn_exalted_champion_norsca": "Chaos spawn (Norsca)",
+    "chaos_troll": "Bile Troll",
+    "chaos_vortex_sorcerer": "Blightstormer",
+    "skaven_gutter_runner": "Gutter runner",
+    "skaven_pack_master": "Packmaster",
+    "skaven_poison_wind_globadier": "Globadier",
+    "skaven_rat_ogre": "Rat ogre",
+    "skaven_ratling_gunner": "Ratling gunner",
+    "skaven_stormfiend": "Stormfiend",
+    "skaven_warpfire_thrower": "Warpfire thrower",
 }
 
 STAMP = r"^(\d\d:\d\d:\d\d\.\d+)"
@@ -218,7 +233,11 @@ def choose(entries, min_readings, biggest=False):
     trusted = sorted(seconds for seconds, ok in entries if ok and seconds >= FLOOR and seconds >= median * SHARE)
     if len(trusted) >= min_readings:
         trusted_groups = groups_of(trusted)
-        big = [g for g in trusted_groups if len(g) >= max(2, SPLIT_SHARE * len(trusted))]
+        # The group the lowest-group rule would take counts too, however small: beside a bigger one it is a split as well
+        # (12-02: 2 readings around 0.61 s beside 22 around 0.81 s would have shipped as 0.61 s).
+        need = max(min(2, min_readings), MIN_GROUP_SHARE * len(trusted))
+        lowest = next((g for g in trusted_groups if len(g) >= need), None)
+        big = [g for g in trusted_groups if g is lowest or len(g) >= max(2, SPLIT_SHARE * len(trusted))]
         if len(big) > 1 and not biggest:
             return None, len(trusted), SPLIT_NOTE + ": " + ", ".join("%d around %.2f" % (len(g), statistics.median(g)) for g in big)
         values = trusted

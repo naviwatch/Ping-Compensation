@@ -65,6 +65,7 @@ local BURN_UPDATES = {
 local PLAYER_RADIUS = 0.35 -- about a player's width, for judging by shape
 local PLAYER_HEIGHT = 1.8
 local MIN_VORTEX_HEIGHT_DIFF = -0.5 -- VortexExtension.attract (vortex_extension.lua:734)
+local CATCH_RETRY = 1 -- seconds before a vortex tries again a catch the host refused or never confirmed
 local JET_LINGER = 1 -- seconds a jet is kept past its firing time, unless its shooting ends first
 local TICK_MEMORY = 2 -- seconds the host still books a reported tick whose cloud, fire or thrower has just gone
 local POWER_BLOCK_DOT = math.cos(math.pi * 2 / 3) -- is_grail_knight_blocking (buff_function_templates.lua:91)
@@ -381,18 +382,22 @@ local function book_tick(player_unit, unit, go_id)
 end
 
 -- The vortex's catch this player's screen saw, booked as _update_attract_players would have
--- (vortex_extension.lua:623), while the vortex is still there and can take them.
+-- (vortex_extension.lua:623), while the vortex is still there and can take them. A vortex has no health (ai_unit_vortex,
+-- unit_extension_templates.lua:1776), so HEALTH_ALIVE never has it: asking it refused every catch in the 2026-12-01
+-- playtest. It is gone once its unit or its vortex_data is (VortexExtension.destroy clears the second).
 local function book_catch(player_unit, vortex)
-	local blackboard = vortex and BLACKBOARDS[vortex]
+	local blackboard = vortex and Unit.alive(vortex) and BLACKBOARDS[vortex]
 	local vortex_data = blackboard and blackboard.vortex_data
 	local template = vortex_data and vortex_data.vortex_template
 	local status = ScriptUnit.extension(player_unit, "status_system")
 	local breed = BLACKBOARDS[player_unit] and BLACKBOARDS[player_unit].breed
 
-	if not template or not HEALTH_ALIVE[vortex] then
+	if not template then
 		return "the vortex is gone"
-	elseif vortex_data.players_inside[player_unit] or status:is_in_vortex() then
+	elseif vortex_data.players_inside[player_unit] then
 		return "already inside"
+	elseif status:is_in_vortex() then
+		return "inside another vortex"
 	elseif not breed or not breed.vortexable or not status:is_valid_vortex_target() then
 		return "can't be caught now"
 	end
@@ -466,7 +471,10 @@ mod:network_register("pc_area", function (sender, version, kind, go_id, inside)
 	elseif kind == "vortex" then
 		ok, outcome = pc.guard("host vortex catch", book_catch, player_unit, unit)
 
-		mod:network_send("pc_reaction_ack", sender, pc.VERSION, "catch", go_id, ok and outcome == "booked" and "applied" or "rejected")
+		-- A player the host already has inside it (its own test took them while this client was quiet) stays caught.
+		local caught = ok and (outcome == "booked" or outcome == "already inside")
+
+		mod:network_send("pc_reaction_ack", sender, pc.VERSION, "catch", go_id, caught and "applied" or "rejected")
 	elseif not pc.boss_areas then
 		ok, outcome = true, "not loaded"
 	elseif kind == "vomit" then
@@ -676,7 +684,7 @@ local clouds = {} -- gas cloud unit -> { go_id, timer, life, ticks, hits } once 
 local fires = {} -- ground fire unit -> { radius, life, points, inside, go_id, buff_name, buff_type, own }
 local jets = {} -- warpfire thrower unit -> its jet while it fires, on every modded player's screen (T19)
 local vortices = {} -- vortex unit -> its husk extension
-local vortex_state = {} -- vortex unit -> { near, pulled, caught }
+local vortex_state = {} -- vortex unit -> { opens_t, near, pulled, held, bliss_until, retry_t }
 local catches = {} -- vortex network id -> the catch this screen shows until the host confirms it
 local own_burns = {} -- buff id -> true for this screen's own copies of the fires' burnings, which have no end time
 
@@ -1335,6 +1343,13 @@ local function undo_catch(go_id, record, why)
 		status:set_in_vortex(false, nil)
 	end
 
+	-- The same test would pass again on the next frame (33 catches and refusals in 3.5 s, 2026-12-01).
+	local state = vortex_state[record.vortex]
+
+	if state then
+		state.retry_t = pc.now() + CATCH_RETRY
+	end
+
 	pc.count("client_vortex_undone")
 	pc.log("client area=vortex go=%d catch undone: %s", go_id, why)
 end
@@ -1358,6 +1373,11 @@ local function update_vortex(unit, extension, target, status, locomotion, breed,
 
 	vortex_state[unit] = state
 
+	-- The host's vortex pulls and catches nobody until its windup is over (vortex_extension.lua:148 and :279).
+	if state.opens_t and t < state.opens_t then
+		return
+	end
+
 	local suck = POSITION_LOOKUP[unit] - POSITION_LOOKUP[target]
 	local height = -suck.z
 
@@ -1372,7 +1392,10 @@ local function update_vortex(unit, extension, target, status, locomotion, breed,
 
 	state.near = near
 
-	if catches[go_id] then
+	local catch = catches[go_id]
+
+	-- Until the host answers. A confirmed catch can end (the throw-out below) before its record goes.
+	if catch and not catch.confirmed then
 		return
 	end
 
@@ -1408,7 +1431,7 @@ local function update_vortex(unit, extension, target, status, locomotion, breed,
 				pc.count("client_vortex_pulled")
 				pc.log("client area=vortex go=%d pulling: distance=%.2f inner=%.2f outer=%.2f", go_id, distance, inner, outer)
 			end
-		else
+		elseif not state.retry_t or t >= state.retry_t then
 			show_catch(unit, go_id, target, status, t)
 		end
 	else
@@ -1848,6 +1871,9 @@ end)
 
 mod:hook_safe("VortexHuskExtension", "init", function (self, extension_init_context, unit)
 	vortices[unit] = self
+	vortex_state[unit] = {
+		opens_t = pc.now() + (type(self.vortex_template) == "table" and self.vortex_template.windup_time or 0),
+	}
 end)
 
 mod:hook_safe("VortexHuskExtension", "destroy", function (self)

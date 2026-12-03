@@ -11,7 +11,9 @@ local pc = mod.pc
 --     pinned player moves with the gutter runner (GenericStatusExtension.set_pounced_down, generic_status_extension
 --     .lua:1104), and the host's copy is still flying;
 --   * if the host refuses (the special died or was staggered there first) or nothing confirms it within
---     pc.GRAB_CONFIRM, the client undoes it with the game's own release statuses.
+--     pc.GRAB_CONFIRM, the client undoes it with the game's own release statuses. A hook's way out takes two of them, and
+--     in vanilla only the host sends the second, which a host that never had the hook never does, so this screen does
+--     (releasing, below).
 -- The next steps (the drag, the hoist, the drain, the release) come from the host as in vanilla.
 -- Build 6 (D67): a chaos spawn's grab (its tentacle_grab, family E) shows the same way, with its own grab animation on
 -- this screen's copy of the spawn, whose echo is dropped too; the chew, smash and throw come from the host.
@@ -30,8 +32,24 @@ local ECHO_STATUS = {
 }
 local SPAWN_GRAB_ANIM = "attack_grab_player" -- the animation the spawn's grab plays on every machine (breed_chaos_spawn.lua:869)
 
+-- Every status a hook goes through on its player. Any of them from the host means the host has the hook (or had it).
+local HOOK_STATUSES = {
+	pack_master_pulling = true,
+	pack_master_dragging = true,
+	pack_master_hoisting = true,
+	pack_master_hanging = true,
+	pack_master_dropping = true,
+	pack_master_unhooked = true,
+	pack_master_released = true,
+}
+
+-- The longest a hook undone here waits for the game's own release time, which is 1.5 s, or 4 s for a player knocked down
+-- meanwhile (player_unit_status_settings.lua:120).
+local RELEASE_LIMIT = 6
+
 local shown = {} -- swing id -> what this screen shows
 local by_unit = {} -- special unit -> the same record
+local releasing = {} -- player unit -> the hook undone here that this screen still has to let them go from
 
 local function position(unit)
 	return POSITION_LOOKUP[unit] or Unit.world_position(unit, 0)
@@ -121,6 +139,17 @@ local function undo(record, reason)
 		if record.kind == "hook" then
 			if status.pack_master_grabber == unit then
 				status:set_pack_master("pack_master_pulling", false, unit)
+
+				-- That only starts the way out: the player is "unhooked" for the game's release time, and then the server
+				-- alone makes them "released", which gives them back control (generic_status_extension.lua:416,
+				-- player_character_state_grabbed_by_pack_master.lua:350). In the 2026-12-02 playtest the host had refused
+				-- the hook, so it never did, and the player stayed stuck.
+				releasing[target] = {
+					id = record.id,
+					breed_name = record.breed_name,
+					t = pc.now(),
+					deadline = pc.now() + RELEASE_LIMIT,
+				}
 			end
 		elseif record.kind == "grab" then
 			if status.grabbed_by_corruptor and status.corruptor_unit == unit then
@@ -147,6 +176,24 @@ local function undo(record, reason)
 	pc.log("client grab=%d enemy=%s kind=%s undone: %s, after %.3fs", record.id, record.breed_name, record.kind, reason, pc.now() - record.started_t)
 end
 
+-- The last step out of a hook undone here: what the host's message would do once the game's release time has passed
+-- (its status update clears that time on every machine). at_once: now, because nothing will run this again. Nothing is
+-- left to do once the player's unit has gone, another hook has them, or the host has let them go.
+local function finish_release(target, record, at_once)
+	local status = Unit.alive(target) and ScriptUnit.has_extension(target, "status_system")
+
+	if not status or status.pack_master_status ~= "pack_master_unhooked" or status.pack_master_grabber then
+		releasing[target] = nil
+	elseif at_once or not status.release_unhook_time or pc.now() > record.deadline then
+		releasing[target] = nil
+		status.release_unhook_time = nil
+		status:set_pack_master("pack_master_released", false, nil)
+
+		pc.count("client_hook_released")
+		pc.log("client grab=%d enemy=%s kind=hook let go here, %.3fs after it was undone", record.id, record.breed_name, pc.now() - record.t)
+	end
+end
+
 -- The host's acknowledgement of a grab this screen showed (Host.lua, book_disabler).
 function disablers.acknowledged(id, result)
 	local record = shown[id]
@@ -167,16 +214,27 @@ end
 -- already shows. Anything else about this player and that special goes on to the game.
 function disablers.status_message(status_id, status_bool, game_object_id, other_object_id)
 	local unit_storage = Managers.state.unit_storage
+	local target = unit_storage:unit(game_object_id)
 	local special = unit_storage:unit(other_object_id)
 	local record = special and by_unit[special]
+	local status_name = NetworkLookup.statuses[status_id]
+	local echo = record and record.target == target and status_bool and status_name == ECHO_STATUS[record.kind] and not record.confirmed
 
-	if not record or unit_storage:unit(game_object_id) ~= record.target then
-		return false
+	-- A hook the host booked can go on without its pull: straight to the drag, with no room to pull (bt_pack_master
+	-- _initial_pull_action.lua:111), or to the way out, if the packmaster was stopped first (bt_pack_master_attack_action
+	-- .lua:34). Either way it is the host's to end, so this screen doesn't undo it when the pull never comes.
+	if target and not echo and HOOK_STATUSES[status_name] then
+		for _, hook in pairs(shown) do
+			if hook.kind == "hook" and hook.target == target and not hook.confirmed then
+				hook.confirmed = true
+
+				pc.count("client_hook_without_pull")
+				pc.log("client grab=%d enemy=%s kind=hook: the host sent %s=%s in place of its pull, after %.3fs", hook.id, hook.breed_name, status_name, tostring(status_bool), pc.now() - hook.started_t)
+			end
+		end
 	end
 
-	local status_name = NetworkLookup.statuses[status_id]
-
-	if status_bool and status_name == ECHO_STATUS[record.kind] and not record.confirmed then
+	if echo then
 		record.confirmed = true
 		-- The host has it now: its gutter runner is on the player, and the host's next steps follow.
 		record.position = nil
@@ -244,10 +302,6 @@ function disablers.after_locomotion(t)
 end
 
 function disablers.update()
-	if next(shown) == nil then
-		return
-	end
-
 	local t = pc.now()
 
 	for _, record in pairs(shown) do
@@ -260,10 +314,15 @@ function disablers.update()
 			end
 		end
 	end
+
+	for target, record in pairs(releasing) do
+		finish_release(target, record, false)
+	end
 end
 
 -- Once the mod has switched itself off on this screen (Client.lua), nothing else would ever end a grab or pin shown at
--- once that the host hasn't confirmed, so it is undone; one the host has confirmed is the host's to end (D57 review).
+-- once that the host hasn't confirmed, so it is undone; one the host has confirmed is the host's to end (D57 review). A
+-- hook undone here is let go at once, since no later frame will.
 function disablers.release_all(reason)
 	for _, record in pairs(shown) do
 		if record.confirmed then
@@ -272,11 +331,16 @@ function disablers.release_all(reason)
 			undo(record, reason)
 		end
 	end
+
+	for target, record in pairs(releasing) do
+		finish_release(target, record, true)
+	end
 end
 
 function disablers.clear()
 	shown = {}
 	by_unit = {}
+	releasing = {}
 end
 
 -- The host's status messages for players. Only while this screen shows a grab; everything except the original call

@@ -39,6 +39,9 @@ local fakes = {} -- enemy unit -> what this client knows of that enemy's stagger
 local predictions = {} -- enemy unit -> the reaction this screen is showing
 local by_key = {} -- "stagger:<id>", "recoil:<swing id>" or "down:<id>" -> the same record, for the host's acknowledgement
 local trolls = {} -- enemy unit -> { go_id, state, predicted, down } for a troll this player has hit (D63, troll_damage)
+local climbs = {} -- enemy unit -> { go_id, t, climbing } while the host keeps it within bounds, as it does in a climb (climbing)
+local climb_lookup = {} -- breed name -> { [animation] = true } for the animations its climbs begin with
+local CLIMB_START = 0.25 -- seconds after its bounds that a climb's animation still arrives; the host sends both at once
 local dead = {} -- enemy unit -> { health = its health extension, t } for enemies killed on this screen
 local stagger_lookup = {} -- breed name -> { [animation] = stagger type }
 local recoil_lookup = {} -- breed name -> { [animation] = true } for its recoil animations
@@ -678,6 +681,71 @@ local function troll_down(unit)
 	local record = trolls[unit]
 
 	return record ~= nil and record.down ~= nil and record.go_id == Managers.state.unit_storage:go_id(unit)
+end
+
+local function add_climb_anims(set, thresholds)
+	if type(thresholds) ~= "table" then
+		return
+	end
+
+	for i = 1, #thresholds do
+		for _, field in ipairs({ "animation_edge", "animation_fence" }) do
+			local anims = thresholds[i][field]
+
+			for _, anim in ipairs(type(anims) == "table" and anims or { anims }) do
+				set[anim] = true
+			end
+		end
+	end
+end
+
+-- The animations an enemy's climbs and jumps down begin with (BTClimbAction.run, bt_climb_action.lua:231 to :272).
+local function climb_anims_of(breed)
+	local set = climb_lookup[breed.name]
+
+	if not set then
+		local settings = rawget(_G, "SmartObjectSettings")
+		local template = settings and breed.smart_object_template and settings.templates[breed.smart_object_template]
+
+		set = {}
+		climb_lookup[breed.name] = set
+
+		if template then
+			add_climb_anims(set, template.jump_up_anim_thresholds)
+			add_climb_anims(set, template.jump_down_anim_thresholds)
+		end
+	end
+
+	return set
+end
+
+-- The host has put bounds round an enemy, or taken them away (LocomotionSystem.rpc_constrain_ai). A climb sends them
+-- as it begins and ends (bt_climb_action.lua:222 and :114), but so do a spawning enemy's landing and a rat ogre's jump
+-- slam, so only bounds followed at once by one of its climb animations are a climb's.
+function reactions.constrained(go_id, constrain)
+	local unit = Managers.state.unit_storage:unit(go_id)
+
+	if unit then
+		climbs[unit] = constrain and { go_id = go_id, t = pc.now() } or nil
+	end
+end
+
+local function note_climb(unit, go_id, anim)
+	local climb = climbs[unit]
+
+	if climb and not climb.climbing and climb.go_id == go_id and pc.now() - climb.t <= CLIMB_START then
+		local breed = Unit.get_data(unit, "breed")
+
+		climb.climbing = breed ~= nil and climb_anims_of(breed)[anim] == true
+	end
+end
+
+-- Is this enemy climbing on this screen? The game staggers none that is: the climb sets stagger_prohibited (:176), and
+-- the behaviour tree then drops the stagger (BTConditions.stagger, bt_conditions.lua:54).
+local function climbing(unit)
+	local climb = climbs[unit]
+
+	return climb ~= nil and climb.climbing == true and climb.go_id == Managers.state.unit_storage:go_id(unit)
 end
 
 -- T15: the buff on this screen's copy of the enemy that makes it stagger immune, if any (pc.STAGGER_IMMUNE_BUFFS). The
@@ -1462,6 +1530,9 @@ local function work_out_stagger(unit, breed, fake, attacker, damage_profile, tar
 		-- D63: a downed troll's behaviour tree runs its downed branch before its stagger (troll_downed,
 		-- chaos_troll_behavior.lua:40), whose leave clears the stagger (bt_troll_downed_action.lua:59), so none shows.
 		refused = "the troll is down"
+	elseif climbing(unit) then
+		refused = "climbing"
+		pc.count("client_stagger_climbing")
 	end
 
 	local direction = attack_direction
@@ -2152,7 +2223,7 @@ end
 local function blocked_action(swing)
 	local set = swing.set_name and BreedActions[swing.set_name]
 
-	return set and set.blocked or actions_of(swing.breed).blocked
+	return set and set.blocked and pc.tree_action(swing.breed, set.blocked) or actions_of(swing.breed).blocked
 end
 
 -- Called by Client.lua at a damage frame judged "blocked", before the answer goes out. Returns the recoil animation
@@ -2217,6 +2288,8 @@ function reactions.host_animation(go_id, anim_id, variable_id, variable_value)
 	end
 
 	local anim = NetworkLookup.anims[anim_id]
+
+	note_climb(unit, go_id, anim)
 
 	-- A gutter runner pinning this player on this screen while the host's copy still flies or lands, and a chaos spawn's
 	-- own grab animation, which this screen played as it showed the grab (Disablers.lua, D67).
@@ -2491,6 +2564,12 @@ function reactions.update(dt)
 			trolls[unit] = nil
 		end
 	end
+
+	for unit in pairs(climbs) do
+		if not Unit.alive(unit) or not HEALTH_ALIVE[unit] then
+			climbs[unit] = nil
+		end
+	end
 end
 
 function reactions.clear()
@@ -2498,6 +2577,7 @@ function reactions.clear()
 	last_attacks = {}
 	fakes = {}
 	trolls = {}
+	climbs = {}
 	predictions = {}
 	by_key = {}
 	dead = {}
@@ -2612,6 +2692,13 @@ end)
 mod:hook_safe("WeaponSystem", "rpc_ai_weapon_shoot_end", function (self, channel_id, owner_unit_id)
 	if not pc.is_server() and not pc.broken then
 		pc.guard("client shooting", reactions.shooting, owner_unit_id, false)
+	end
+end)
+
+-- The bounds the host puts round a climbing enemy (reactions.constrained).
+mod:hook_safe("LocomotionSystem", "rpc_constrain_ai", function (self, channel_id, game_object_id, constrain)
+	if not self.is_server and not pc.broken then
+		pc.guard("client climb", reactions.constrained, game_object_id, constrain)
 	end
 end)
 

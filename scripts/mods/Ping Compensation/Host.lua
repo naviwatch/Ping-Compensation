@@ -54,6 +54,16 @@ local leaps = {} -- gutter runner unit -> its newest leap (family F): { blackboa
 local overlaps = {} -- enemy unit -> its newest family E attack, overlap or slam: { kind, action, attack, swings, by_target, ... }
 local push_hidden = nil -- family E: { side, units } while an overlap attack's push aside runs without the modded players
 local action_sets = {} -- action table -> name of the BreedActions set it lives in, or false
+-- BreedActions as it was when the mod loaded. A mutator that ends can put a copy of the whole table in its place
+-- (MutatorUtils.restore_breed_and_action_settings, mutator_utils.lua:108: the Chaos Wastes curse of the skulking
+-- sorcerer, the elite specials), and the behaviour trees, which the enemies run from, keep the tables they had. Without
+-- this no attack first seen after that could be announced until the game restarts.
+local first_sets = {}
+
+for set_name, set in pairs(rawget(_G, "BreedActions") or {}) do
+	first_sets[set_name] = set
+end
+
 local next_id = 0
 
 local function peer_is_fresh(peer)
@@ -112,15 +122,16 @@ local function action_set_name(action, breed)
 	local name = action.name
 	local found = false
 	local own = name and BreedActions[breed.name]
+	local first = name and first_sets[breed.name]
 
-	if own and own[name] == action then
+	if own and own[name] == action or first and first[name] == action then
 		found = breed.name
 	elseif name then
-		for set_name, set in pairs(BreedActions) do
-			if set[name] == action then
-				found = set_name
-
-				break
+		for _, sets in ipairs({ BreedActions, first_sets }) do
+			for set_name, set in pairs(sets) do
+				if not found and set[name] == action then
+					found = set_name
+				end
 			end
 		end
 	end
@@ -1477,11 +1488,16 @@ local function box_frame(unit, blackboard)
 end
 
 -- Called from the AnimationSystem.animation_callback hook when an enemy's anim_cb_damage (families A and C),
--- anim_cb_frenzy_damage (family B) or anim_cb_stormvermin_push (family D) fires on the host. Returns the swing whose
--- vanilla hit test must be skipped (for family C, the attack's group, with host.box_skip set), or nil to leave this
--- frame to vanilla. Everything here is plain table work, so it can't realistically fail halfway.
+-- anim_cb_special_damage (family C), anim_cb_frenzy_damage (family B) or anim_cb_stormvermin_push (family D) fires on
+-- the host. Returns the swing whose vanilla hit test must be skipped (for family C, the attack's group, with
+-- host.box_skip set), or nil to leave this frame to vanilla. Everything here is plain table work, so it can't
+-- realistically fail halfway.
 function host.before_damage_frame(unit, callback_name)
-	if callback_name == "anim_cb_damage" and boxes[unit] then
+	-- The elites' overheads and the Chaos warriors' sweeps fire anim_cb_special_damage in place of anim_cb_damage, which
+	-- reaches the same code of the node (animation_callback_templates.lua:169 and :239). Before 2026-12-03 the mod heard
+	-- only the first, so the host's own box hit modded players with those attacks (the 2026-12-01 playtest's `host
+	-- damage alone` lines).
+	if (callback_name == "anim_cb_damage" or callback_name == "anim_cb_special_damage") and boxes[unit] then
 		local blackboard = BLACKBOARDS[unit]
 
 		if blackboard and blackboard.active_node == BTStormVerminAttackAction then
@@ -2310,6 +2326,10 @@ local function book_grab(swing, result, multiplier, improved, direction)
 	mod:network_send("pc_reaction_ack", swing.peer, pc.VERSION, "grab", swing.id, refused and "rejected" or "applied")
 	pc.count(not refused and "host_grab_booked" or outcome and "host_grab_hit_only" or "host_grab_refused")
 
+	if refused then
+		pc.count("host_grab_refused_spawn, " .. refused .. ":")
+	end
+
 	if not refused then
 		return outcome .. ", grabbed"
 	end
@@ -2678,6 +2698,11 @@ local function book_disabler(swing)
 
 	mod:network_send("pc_reaction_ack", swing.peer, pc.VERSION, "grab", swing.id, refused and "rejected" or "applied")
 	pc.count(refused and "host_grab_refused" or "host_grab_booked")
+
+	-- By kind and reason, for the stats, which a host whose debug log is off writes too (the 2026-12-02 playtest's was).
+	if refused then
+		pc.count("host_grab_refused_" .. tostring(swing.kind) .. ", " .. refused .. ":")
+	end
 
 	return refused and "refused: " .. refused or "booked"
 end

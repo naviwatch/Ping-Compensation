@@ -266,7 +266,64 @@ function pc.find_node(node, matches, parent, depth)
 	return nil
 end
 
-local turn_speeds = {} -- action table -> the speed the host turns an enemy at while it runs that action (T18)
+local tree_actions = {} -- breed name -> { [action table from BreedActions] = the table that enemy's behaviour tree holds for it }
+
+pc.data_caches[#pc.data_caches + 1] = function ()
+	tree_actions = {}
+end
+
+-- The cache of one enemy type: types can share an action table and still have trees of their own.
+local function cache_of(cache, breed)
+	local name = breed and breed.name or ""
+	local by_action = cache[name]
+
+	if not by_action then
+		by_action = {}
+		cache[name] = by_action
+	end
+
+	return by_action
+end
+
+-- An attack's table as the enemy's behaviour tree holds it. The host's nodes run from that one, and it is the one build
+-- 6.2 copies the host's data into. BreedActions normally holds the very same table, but something can put a copy in
+-- its place: another mod, or on the host a mutator that ends (MutatorUtils.restore_breed_and_action_settings,
+-- mutator_utils.lua:108). Then it is found by its name. (2026-12-02: the packmaster's hook turned at 10 on a client's
+-- screen instead of 5, as if its table weren't in its tree.)
+function pc.tree_action(breed, action)
+	if type(action) ~= "table" then
+		return action
+	end
+
+	local cache = cache_of(tree_actions, breed)
+	local cached = cache[action]
+
+	if cached then
+		return cached
+	end
+
+	local tree = pc.tree_of(breed)
+	local found = pc.find_node(tree, function (candidate)
+		return candidate.action_data == action
+	end)
+	local own = action
+
+	if tree and not found and type(action.name) == "string" then
+		local named = pc.find_node(tree, function (candidate)
+			return type(candidate.action_data) == "table" and candidate.action_data.name == action.name
+		end)
+
+		own = named and named.action_data or action
+
+		pc.log("enemy data: BreedActions' %s isn't the table in the behaviour tree of %s, %s", action.name, tostring(breed and breed.name), named and "whose own table of that name is used" or "which has none of that name")
+	end
+
+	cache[action] = own
+
+	return own
+end
+
+local turn_speeds = {} -- breed name -> { [action table] = the speed the host turns that enemy at while it runs that action } (T18)
 
 pc.data_caches[#pc.data_caches + 1] = function ()
 	turn_speeds = {}
@@ -283,18 +340,22 @@ function pc.turn_speed(breed, action)
 		return pc.DEFAULT_TURN_SPEED
 	end
 
-	local cached = turn_speeds[action]
+	local cache = cache_of(turn_speeds, breed)
+	local cached = cache[action]
 
 	if cached then
 		return cached
 	end
 
 	local speed = pc.DEFAULT_TURN_SPEED
+	local own = pc.tree_action(breed, action)
 	local node, parent = pc.find_node(pc.tree_of(breed), function (candidate)
-		return candidate.action_data == action
+		return candidate.action_data == own
 	end)
 
 	if node and parent and parent[1] == "BTSequence" then
+		local before = {}
+
 		for i = 2, #parent do
 			local sibling = parent[i]
 
@@ -304,13 +365,19 @@ function pc.turn_speed(breed, action)
 
 			local set = type(sibling) == "table" and pc.TURN_SPEED_SETTERS[sibling[1]]
 
+			before[#before + 1] = tostring(type(sibling) == "table" and sibling[1])
+
 			if set then
 				speed = set
 			end
 		end
+
+		pc.log("turn speed enemy=%s attack=%s: %s, after %s in its sequence", tostring(breed.name), tostring(action.name), tostring(speed), #before > 0 and table.concat(before, ", ") or "nothing")
+	elseif not node then
+		pc.log("turn speed enemy=%s attack=%s: %s, as its behaviour tree (%s) has no such node", tostring(breed and breed.name), tostring(action.name), tostring(speed), tostring(breed and breed.behavior))
 	end
 
-	turn_speeds[action] = speed
+	cache[action] = speed
 
 	return speed
 end

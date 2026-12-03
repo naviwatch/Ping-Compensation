@@ -17,6 +17,9 @@ In the order they first tested, with the session date (the folder in `TestLogs/`
 - skeletonIRL: 2026-11-12
 - Artorias: 2026-11-13
 - The Real Stabby (Stabby): 2026-11-13
+- Voidyll: 2026-12-01
+- ren: 2026-12-01
+- magicalJelly: 2026-12-01
 
 ## Research and inspiration
 

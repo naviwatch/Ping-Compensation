@@ -691,7 +691,7 @@ function enemy_blasts.ring(go_id, action_name, ring_index, centre)
 	local unit = unit_of(go_id)
 	local breed = unit and Unit.get_data(unit, "breed")
 	local set = breed and BreedActions[breed.name]
-	local action = set and set[action_name]
+	local action = set and pc.tree_action(breed, set[action_name])
 	local ring = action and type(action.ring_sequence) == "table" and action.ring_sequence[ring_index]
 	local info = ring and type(action.ring_info) == "table" and action.ring_info[ring.position]
 

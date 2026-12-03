@@ -634,8 +634,10 @@ local function note_answer(unit)
 end
 
 local function apply_stagger(sender, id, go_id, stagger_type, duration, length, dx, dy, dz, anim_scale, stagger_value, always_stagger, is_push, anim, yaw, x, y, z, has_position, profile_name, target_index, damage_source)
-	local function refuse(reason)
+	-- Counted by reason too, for the stats, which a host whose debug log is off writes as well.
+	local function refuse(reason, counted_as)
 		pc.count("host_stagger_refused")
+		pc.count("host_stagger_refused_" .. (counted_as or reason) .. ":")
 		pc.log("host stagger=%d from=%s refused: %s", id, name_of(sender), reason)
 		ack(sender, "stagger", id, "rejected")
 	end
@@ -651,7 +653,7 @@ local function apply_stagger(sender, id, go_id, stagger_type, duration, length, 
 
 	-- Build 6.2 (D72): the host staggered that player's hits on an enemy type a round couldn't copy to them itself.
 	if breed and not host.peer_decides_attacks(sender, breed.name) then
-		return refuse("the host is deciding that player's hits on " .. tostring(breed.name) .. ", whose data differs")
+		return refuse("the host is deciding that player's hits on " .. tostring(breed.name) .. ", whose data differs", "the host is deciding that player's hits on that enemy type")
 	end
 
 	-- An empty animation: a stagger AiUtils.stagger refused on the client's screen (Reactions.lua), which shows nothing.
@@ -667,8 +669,16 @@ local function apply_stagger(sender, id, go_id, stagger_type, duration, length, 
 		check_answer(unit, sender, procs_only and 0 or stagger_type, id)
 	end
 
-	if not breed or not pc.REACTION_BREEDS[breed.name] or not HEALTH_ALIVE[unit] then
-		return refuse("enemy dead, gone or not covered")
+	if not breed then
+		return refuse("the enemy is gone")
+	end
+
+	if not pc.REACTION_BREEDS[breed.name] then
+		return refuse("that enemy type isn't covered")
+	end
+
+	if not HEALTH_ALIVE[unit] then
+		return refuse("the enemy is dead")
 	end
 
 	if immune then
@@ -708,6 +718,7 @@ local function apply_stagger(sender, id, go_id, stagger_type, duration, length, 
 	local previous = staggers[unit]
 
 	if previous then
+		pc.count("host_stagger_replaced")
 		ack(previous.peer, "stagger", previous.id, "rejected")
 	end
 
@@ -956,6 +967,9 @@ function host_reactions.stagger_entered(node, unit, blackboard, t)
 end
 
 local SLOW_SHARE = 0.9 -- a sped-up stagger that reached less than this share of the speed asked counts as slow
+-- Past this share of the speed asked, the cue isn't this stagger's own: an earlier animation's callback arrived just
+-- after it started (Timings.lua ignores the same readings, MIN_SHARE).
+local EARLY_SHARE = 2
 
 -- The host's anim_cb_push_finished: the stagger animation has reached the cue BTStaggerAction waits for. Its length,
 -- at normal speed, is what plan_timing uses for animations with no shipped length. A stagger played faster here is
@@ -990,6 +1004,15 @@ function host_reactions.push_finished(unit)
 			-- The speed it reached, relative to the stagger's own speed, as timing.asked is.
 			local reached = length / (timing.base * elapsed)
 			local slow = reached < timing.asked * SLOW_SHARE
+
+			-- Its own cue is still to come, so it stays watched.
+			if reached > timing.asked * EARLY_SHARE then
+				stagger_watch[unit] = timing
+
+				pc.count("host_stagger_speed_early")
+
+				return
+			end
 
 			pc.count("host_stagger_speed_checked")
 			pc.count("host_stagger_speed_share_sum", reached / timing.asked)
@@ -1763,6 +1786,39 @@ local function finish_kill(unit, record)
 	pc.log("host kill=%d from=%s: finished off an enemy the hit left alive here", record.id, name_of(record.peer))
 end
 
+-- The name of the branch of its behaviour tree an enemy is in, as the game finds it for its own debug display
+-- (AISystem.update_debug_unit, ai_system.lua:952).
+local function branch_of(unit, blackboard)
+	local extension = ScriptUnit.has_extension(unit, "ai_system")
+	local brain = extension and extension._brain
+	local node = brain and brain:bt():root()
+
+	while node and node:current_running_child(blackboard) do
+		node = node:current_running_child(blackboard)
+	end
+
+	return node and node:id() or "unknown"
+end
+
+-- A client's stagger that BTStaggerAction never took up. The log and the stats say what the enemy was doing instead.
+local function stagger_not_entered(unit, blackboard, record, t)
+	local doing
+
+	if not blackboard or not Unit.alive(unit) then
+		doing = "gone"
+	elseif not HEALTH_ALIVE[unit] then
+		doing = "dead"
+	else
+		doing = tostring(branch_of(unit, blackboard))
+	end
+
+	pc.count("host_stagger_not_entered")
+	pc.count("host_stagger_not_entered_" .. doing .. ":")
+	pc.log("host stagger=%d from=%s enemy=%s never entered: %s, dropped=%s, stagger_prohibited=%s, after %.2fs", record.id, name_of(record.peer), tostring(record.breed_name), doing, tostring(not blackboard or not blackboard.stagger),
+		tostring(blackboard and blackboard.stagger_prohibited == true), t - record.t)
+	ack(record.peer, "stagger", record.id, "rejected")
+end
+
 function host_reactions.update()
 	local t = pc.now()
 
@@ -1788,11 +1844,15 @@ function host_reactions.update()
 	end
 
 	for unit, record in pairs(staggers) do
-		if t - record.t > FORCE_WAIT then
+		local blackboard = BLACKBOARDS[unit]
+
+		-- A stagger the enemy's behaviour tree has dropped never comes, so the client hears at once: the tree drops one
+		-- on a climbing enemy (stagger_prohibited, BTConditions.stagger, bt_conditions.lua:54), and one whose stagger is
+		-- cut by a higher branch goes with it (BTStaggerAction.clean_blackboard, bt_stagger_action.lua:186).
+		if not blackboard or not blackboard.stagger or t - record.t > FORCE_WAIT then
 			staggers[unit] = nil
 
-			pc.count("host_stagger_not_entered")
-			ack(record.peer, "stagger", record.id, "rejected")
+			stagger_not_entered(unit, blackboard, record, t)
 		end
 	end
 

@@ -32,7 +32,7 @@ local MAX_FRAMES = 8
 -- elites' shoves; F, the packmaster's hook. A leech's grab and a gutter runner's pounce, the other disablers of
 -- family F, are judged on the frame their projectile or leap reaches the player (judge_grab, judge_leap). E, monsters'
 -- and lords' attacks: an overlap attack's box fires at anim_cb_frenzy_damage too, and its arm's window is judged on
--- every frame (client.monster_frame, sweep).
+-- every frame (client.monster_frame, sweep). C's and E's fire at anim_cb_special_damage too (SPECIAL_DAMAGE).
 local FRAME_CALLBACKS = {
 	A = "anim_cb_damage",
 	B = "anim_cb_frenzy_damage",
@@ -41,6 +41,13 @@ local FRAME_CALLBACKS = {
 	E = "anim_cb_damage",
 	F = "anim_cb_damage",
 }
+
+-- The game's second damage event, which reaches only a node with a damage frame of its own, the same code as
+-- anim_cb_damage's (AnimationCallbackTemplates.server.anim_cb_special_damage, animation_callback_templates.lua:223):
+-- family C's node and family E's, but not the jump slam's landing, whose damage frame is the generic one. The elites'
+-- overheads and the Chaos warriors' sweeps fire it in place of anim_cb_damage, so before 2026-12-03 no client judged
+-- them.
+local SPECIAL_DAMAGE = "anim_cb_special_damage"
 
 -- Family F: the kinds of disabler attack pc_swing_begin names in step_name (pc.DISABLER_KINDS).
 local DISABLER_KINDS = {
@@ -2020,9 +2027,16 @@ end
 
 -- Family E: a damage frame of this screen's copy. An overlap attack's box in front fires at anim_cb_damage and at
 -- anim_cb_frenzy_damage alike (bt_melee_overlap_attack_action.lua:718), each a frame of its own, after the window's if
--- the attack has one; a slam's capsule fires once, at anim_cb_damage.
+-- the attack has one; a slam's capsule fires once, at anim_cb_damage. The special damage event is the same to a node
+-- with a damage frame of its own (SPECIAL_DAMAGE).
 function client.monster_frame(swing, unit, callback_name)
 	local target = local_player_unit()
+
+	if callback_name == SPECIAL_DAMAGE and swing.kind ~= "jump" then
+		callback_name = "anim_cb_damage"
+
+		pc.log("client swing=%d enemy=%s fired the special damage event", swing.id, swing.breed.name)
+	end
 
 	if target ~= swing.target or callback_name ~= "anim_cb_damage" and not (callback_name == "anim_cb_frenzy_damage" and swing.kind == "overlap") then
 		return
@@ -2109,7 +2123,8 @@ function client.window_done(unit)
 end
 
 -- Called from the AnimationSystem.animation_callback hook when an enemy copy fires the damage frame of the swing it
--- has open at this player: anim_cb_damage (families A and C), anim_cb_frenzy_damage (B) or anim_cb_stormvermin_push (D).
+-- has open at this player: anim_cb_damage (families A and C), anim_cb_special_damage (C), anim_cb_frenzy_damage (B) or
+-- anim_cb_stormvermin_push (D).
 function client.damage_frame(unit, callback_name)
 	local swing = by_unit[unit]
 
@@ -2120,8 +2135,11 @@ function client.damage_frame(unit, callback_name)
 		return
 	end
 
+	-- An elite's sweep or overhead, whichever of the two damage events its animation fires.
+	local special = swing and swing.family == "C" and callback_name == SPECIAL_DAMAGE
+
 	-- A leech's damage frame only sends its projectile off; its grab is judged when that arrives (judge_grab).
-	if swing and (FRAME_CALLBACKS[swing.family] ~= callback_name or swing.family == "F" and swing.kind ~= "hook") then
+	if swing and (FRAME_CALLBACKS[swing.family] ~= callback_name and not special or swing.family == "F" and swing.kind ~= "hook") then
 		return
 	end
 
@@ -2276,7 +2294,7 @@ function client.damage_frame(unit, callback_name)
 		pc.log("client swing=%d enemy=%s attack=%s%s frame=%d verdict=%s reason=%s distance=%.2f reach=%.2f angle=%.1f cone=%.1f frozen=%s facing=%s since_begin=%.3fs dodging=%s effective=%s dodges=%s/%s dodged_in_swing=%s over_count_in_swing=%s dodgecount=%s recoil=%s family=%s aimed=%s turn=%s%s",
 			swing.id, breed.name, swing.action_name, combo and "/" .. tostring(swing.step_name) or "", frame, result, reason, distance, reach, angle, cone, tostring(tightened == true), use_our_facing and "client" or "host", t - swing.begin_t,
 			tostring(dodging_now), tostring(effective_now), tostring(status and status.dodge_cooldown), tostring(status and status.dodge_count), tostring(swing.dodged == true), tostring(swing.dodge_over_count == true), pc.dodgecount and "on" or "off",
-			tostring(recoil_anim or "host"), family .. (swing.kind and ":" .. swing.kind or ""), tostring(swing.aimed == true), combo and "combo" or tostring(swing.turn_speed), family == "C" and " box=" .. tostring(swing.box_method) or "")
+			tostring(recoil_anim or "host"), family .. (swing.kind and ":" .. swing.kind or ""), tostring(swing.aimed == true), combo and "combo" or tostring(swing.turn_speed), family == "C" and " box=" .. tostring(swing.box_method) .. (special and " event=special" or "") or "")
 	end
 end
 
@@ -2648,7 +2666,7 @@ mod:network_register("pc_swing_begin", function (sender, version, id, attacker_g
 	local target = local_player_unit()
 	local breed = unit and Unit.alive(unit) and Unit.get_data(unit, "breed")
 	local set = BreedActions[set_name]
-	local action = set and set[action_name]
+	local action = set and breed and pc.tree_action(breed, set[action_name])
 	local step = family == "B" and action and type(action.combo_attacks) == "table" and type(step_name) == "string" and action.combo_attacks[step_name] or nil
 	local kind = family == "F" and DISABLER_KINDS[step_name] and step_name or family == "E" and E_KINDS[step_name] and step_name or nil
 	local attack = kind == "overlap" and action and overlap_attack(action, attack_index) or nil

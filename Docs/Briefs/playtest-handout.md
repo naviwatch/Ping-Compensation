@@ -1,6 +1,6 @@
 # Ping Compensation: playtest handout
 
-For the mod's developers and playtesters. This describes **build 6.2**, made on 2026-12-02. It is updated with every build that changes what you see or what to test.
+For the mod's developers and playtesters. This describes **build 6.2** with the fixes of 2026-12-03. It is updated with every build that changes what you see or what to test.
 
 ## What the mod does
 
@@ -16,14 +16,15 @@ In this handout:
 
 ## What's new since build 4
 
-No playtest has yet run builds 5 to 6.2 through to the end, so this covers all of them.
+Builds 5 to 6.2 have been played only in part, so this covers all of them.
 
+- **Fixed since the 2026-12-02 playtest.** A packmaster's hook the host doesn't accept lets you go within about two seconds; before, you stayed stuck. Elites' overheads, and the Chaos warriors' sweeps, are judged on your screen; the host had still been judging most of them. A Blightstormer's vortex can catch you; before, the host refused every catch. An enemy that is climbing shows no stagger, as in the normal game.
 - **Specials.** The packmaster's hook, the gutter runner's pounce and the Lifeleech's grab are judged on your screen, and the grab or pin starts at once. Bullets, arrows, the warpfire thrower's jet and the fire it leaves, the globadier's gas and the Blightstormer's vortex are judged from where you really are, and their damage shows at once. Your hits decide specials' staggers and kills on your screen.
 - **Monsters and lords.** Their swings, slams, charges, the rat ogre's leap, the exalted champions' thrown axe and the Chaos spawn's grab are judged on your screen, and being thrown or knocked down plays at once, also from an elite's sweep. Your hits decide monsters' staggers and kills on your screen, and a Bile Troll falls the moment your hit brings it down.
 - **Bosses' areas and explosions.** The Bile Troll's vomit, the stormfiend's warpfire, the pools and fire walls they leave, plague waves, Deathrattler's gun, enemies' explosions (the lords' missiles, standard bearers' banners, enemies that explode as they die) and the rings and death blast of the Castle Drachenfels lord are judged on your screen.
 - **Vomit and plague waves push you once**, the moment they hit you on your screen. In the normal game every player's game pushes you once more, so you are pushed harder the more people play. The form asks how it feels.
 - **Difficulty mods only the host runs** (build 6.2). When the host runs a mod that changes enemies and you don't, such as Onslaught or Dutch Spice, your game copies the host's enemy data at the start of each mission and in the keep, so your staggers and kills still show at once. Chat says so on your game and the host's.
-- **Build 4's tests carry over**, since no playtest has run them yet.
+- **Not met yet** in any playtest of these builds, so worth seeking out: beastmen, lords, monsters' charges, the rat ogre's leap, the thrown axe, the Chaos spawn's grab, the stormfiend's warpfire, plague waves and Deathrattler's gun.
 
 ## Before you play
 
@@ -31,20 +32,20 @@ No playtest has yet run builds 5 to 6.2 through to the end, so this covers all o
 2. Every player runs the same mods that change weapons. Mods that change enemies needn't match: your game copies the host's enemy data. With Deathwish, every player still needs "Cata 3 & Deathwish" enabled, and only the host switches it on.
 3. In the keep, type `/pingcomp version`. Every player should show the same text in square brackets and "Enemy data matches yours". If a game has just copied the host's enemy data, that takes a few seconds.
 4. If chat shows an error from Ping Compensation in the keep, send your log to the developers before starting a mission.
-5. Leave the debug log on. It is on by default in playtest builds.
+5. Everyone types `/pingcomp debug on` once, the host above all. The game remembers an earlier `off`, and a log without it lacks most of what the developers need.
 
 ## What to test
 
-Play Champion or higher. Over the session, play against all three factions (Skaven, Chaos and beastmen), and at least one mission with a lord. Whenever something looks wrong, type `/pingcomp mark` and a few words at once, for example `/pingcomp mark rat ogre slam hit me through my dodge`. It puts a line in your log at that moment.
+Play Champion or higher. Over the session, play against all three factions (Skaven, Chaos and beastmen), and at least one mission with a lord. Beastmen and lords matter most, since no playtest of these builds has met them. Whenever something looks wrong, type `/pingcomp mark` and a few words at once, for example `/pingcomp mark rat ogre slam hit me through my dodge`. It puts a line in your log at that moment.
 
-1. **Swings** (clients). Block and dodge every kind of melee attack, from elites, monsters and lords: sweeps, overheads, shoves, slams, charges, the rat ogre's leap and the thrown axe. Get hit by some too. Mark any that hit you after you dodged or blocked it on your screen, or missed when it looked like a hit.
+1. **Swings** (clients). Block and dodge every kind of melee attack, from elites, monsters and lords: sweeps, overheads, shoves, slams, charges, the rat ogre's leap and the thrown axe. Overheads above all, from maulers, Chaos warriors and stormvermin patrols. Get hit by some too. Mark any that hit you after you dodged or blocked it on your screen, or missed when it looked like a hit.
 2. **Two of you against one enemy** (clients). Stand beside another player in front of an elite or a monster and block or dodge its sweep. Each of you should be judged by what your own screen showed.
-3. **Grabs and pins** (clients). Get hooked by a packmaster, pounced by a gutter runner, grabbed by a Lifeleech and by a Chaos spawn, and dodge some of them. Each should start the moment it reaches you. Mark any that jumped when the host caught up (the special, you, the pull or the beam), or that started and was then undone.
+3. **Grabs and pins** (clients). Get hooked by a packmaster, pounced by a gutter runner, grabbed by a Lifeleech and by a Chaos spawn, and dodge some of them. Each should start the moment it reaches you. Mark any that jumped when the host caught up (the special, you, the pull or the beam), or that started and was then undone. Let a teammate kill or push the packmaster just as it hooks you: if the hook ends early, you should have control back within about two seconds. Mark it if you don't.
 4. **Shots** (clients). Get shot at by ratling gunners, ungor archers and Deathrattler, and block some with a shield. Mark any shot that hit you when it looked like a miss, or missed when it looked like a hit, and any shooter that didn't point where its shots went.
-5. **Areas** (clients). Walk into and out of the warpfire thrower's jet and fire, globadier gas, a Blightstormer's vortex, the Bile Troll's vomit and its pools, the stormfiend's warpfire and its fire walls, and plague waves. Each should catch or spare you as it looked, your health should drop with each tick while you are in it, and a slow should end as you step out. Mark any that didn't.
+5. **Areas** (clients). Walk into and out of the warpfire thrower's jet and fire, globadier gas, a Blightstormer's vortex, the Bile Troll's vomit and its pools, the stormfiend's warpfire and its fire walls, and plague waves. Each should catch or spare you as it looked, your health should drop with each tick while you are in it, and a slow should end as you step out. A vortex that reaches you should now lift you. Mark any that didn't.
 6. **Explosions and the Drachenfels rings** (clients). Mark any explosion or ring that hurt or threw you when it looked like it missed you, or spared you when it looked like a hit.
 7. **Throws and knock-downs** (clients). Mark any that played twice, or a moment late.
-8. **Staggers, kills and falls** (clients). Hit, push and kill elites, specials and monsters, and watch the moment each stagger ends. The enemy should carry straight on. Hit a Bile Troll until it falls: it should fall at once. Mark any pause, or a fall that came late, with the enemy's name.
+8. **Staggers, kills and falls** (clients). Hit, push and kill elites, specials and monsters, and watch the moment each stagger ends. The enemy should carry straight on. Hit a Bile Troll until it falls: it should fall at once. An enemy that is climbing should climb on when you hit it. Mark any pause, a fall that came late, or a climber that staggered and then jumped, with the enemy's name.
 9. **Build 3.2's tests** (clients). Hit, push and block gors, ungors, shielded stormvermin, marauders, fanatics and savages, and mark any pause after a stagger. One player uses a melee weapon with the Opportunist trait (more push power against attacking enemies) on plague monks and savages while they attack, and marks any hit that should have staggered one but didn't.
 10. **Losing touch** (clients). If chat says the mod lost touch with the host, mark it and note what had just happened, such as a player joining.
 11. **Watching others** (host, and clients near another player). Watch the staggers, recoils, grabs and falls other players cause. Mark any enemy or player that jumps, slides, freezes or reacts twice.
@@ -140,33 +141,47 @@ Typed into the game's chat. Every switch goes back to its default when the game 
 
 ## Timings collected so far
 
-Every player's game times every enemy's staggers and recoils, so every playtest adds to this table. A stagger counts once its animation has a length, a recoil once it has a timing after at least one kind of swing. Enemies that share animations share their timings: slave rats, clan rats and ungors, and marauders, shielded marauders and fanatics.
+Every player's game times every enemy's staggers and recoils, so every playtest adds to this table. A stagger counts once its animation has a length, a recoil once it has a timing after at least one kind of swing. Enemies that share animations share their timings: slave rats, clan rats and ungors; marauders, shielded marauders, fanatics and maulers; and stormvermin patrols and gors.
 
 <!-- tally start: written by Docs/rebuild_timings.py --handout -->
 | Enemy | Staggers timed | Recoils timed |
 |---|---|---|
 | Bestigor | 7 of 34 | 2 of 2 |
-| Chaos warrior | 3 of 21 | 1 of 1 |
+| Bile Troll | 1 of 4 | 0 of 0 |
+| Blightstormer | 0 of 12 | 0 of 0 |
+| Chaos spawn | 0 of 4 | 0 of 0 |
+| Chaos spawn (Norsca) | 0 of 4 | 0 of 0 |
+| Chaos warrior | 13 of 21 | 1 of 1 |
 | Clan rat | 47 of 74 | 3 of 3 |
-| Fanatic | 52 of 83 | 1 of 1 |
+| Fanatic | 61 of 83 | 1 of 1 |
+| Globadier | 5 of 17 | 0 of 0 |
 | Gor | 22 of 36 | 2 of 2 |
-| Marauder | 52 of 83 | 1 of 1 |
-| Mauler | 7 of 83 | 2 of 2 |
+| Gutter runner | 11 of 16 | 0 of 0 |
+| Lifeleech | 0 of 12 | 0 of 0 |
+| Marauder | 61 of 83 | 1 of 1 |
+| Mauler | 61 of 83 | 2 of 2 |
 | Mauler (tutorial) | 0 of 83 | 0 of 2 |
+| Minotaur | 0 of 4 | 0 of 0 |
+| Packmaster | 1 of 13 | 0 of 0 |
 | Plague monk | 7 of 15 | 3 of 3 |
-| Savage | 36 of 79 | 3 of 3 |
+| Rat ogre | 0 of 4 | 0 of 0 |
+| Ratling gunner | 4 of 25 | 0 of 0 |
+| Savage | 39 of 79 | 3 of 3 |
 | Shielded clan rat | 40 of 74 | 3 of 3 |
-| Shielded marauder | 56 of 86 | 1 of 1 |
-| Shielded stormvermin | 10 of 33 | 2 of 2 |
+| Shielded marauder | 65 of 86 | 1 of 1 |
+| Shielded stormvermin | 21 of 33 | 2 of 2 |
 | Slave rat | 47 of 74 | 3 of 3 |
 | Standard bearer | 0 of 30 | 0 of 2 |
 | Standard bearer (crater) | 0 of 30 | 0 of 2 |
+| Stormfiend | 0 of 5 | 0 of 0 |
 | Stormvermin | 6 of 32 | 2 of 2 |
-| Stormvermin patrol | 8 of 32 | 2 of 2 |
+| Stormvermin patrol | 22 of 32 | 2 of 2 |
 | Ungor | 47 of 83 | 3 of 3 |
-| Other Skaven (14 types) | 0 of 330 | 0 of 5 |
-| Other Chaos (17 types) | 0 of 309 | 0 of 4 |
-| Other Beastmen (5 types) | 0 of 236 | 0 of 9 |
+| Ungor archer | 0 of 79 | 0 of 2 |
+| Warpfire thrower | 5 of 25 | 0 of 0 |
+| Other Skaven (7 types) | 0 of 225 | 0 of 5 |
+| Other Chaos (12 types) | 3 of 273 | 0 of 4 |
+| Other Beastmen (3 types) | 0 of 153 | 0 of 7 |
 <!-- tally end -->
 
-**For developers:** the message version is 17 (`VERSION` in `Shared.lua`), so build 6.2 can't play with build 6.1 or earlier. `CLAUDE.md` lists every hook, message and log line, and the design brief's "Checking the build 4 playtest" to "Checking the build 6.2 playtest" say what to look for in the logs.
+**For developers:** the message version is 17 (`VERSION` in `Shared.lua`), so build 6.2 can't play with build 6.1 or earlier. `CLAUDE.md` lists every hook, message and log line, and the design brief's "Not yet tested" and "Fixes after the 2026-12-02 playtest" say what to look for in the logs.
