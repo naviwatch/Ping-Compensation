@@ -344,8 +344,9 @@ function disablers.clear()
 end
 
 -- The host's status messages for players. Only while this screen shows a grab; everything except the original call
--- runs through pc.guard.
-mod:hook("StatusSystem", "rpc_status_change_bool", function (func, self, channel_id, status_id, status_bool, game_object_id, other_object_id)
+-- runs through pc.guard. "..." passes on whatever else the game sends: from 6.14 skip_third_person, which keeps a
+-- Handmaiden's dash from fading them on other players' screens (status_system.lua:278).
+mod:hook("StatusSystem", "rpc_status_change_bool", function (func, self, channel_id, status_id, status_bool, game_object_id, other_object_id, ...)
 	if not pc.broken and next(shown) ~= nil and not pc.is_server() then
 		local ok, drop = pc.guard("client grab echo", disablers.status_message, status_id, status_bool, game_object_id, other_object_id)
 
@@ -374,7 +375,7 @@ mod:hook("StatusSystem", "rpc_status_change_bool", function (func, self, channel
 		end
 	end
 
-	return func(self, channel_id, status_id, status_bool, game_object_id, other_object_id)
+	return func(self, channel_id, status_id, status_bool, game_object_id, other_object_id, ...)
 end)
 
 mod:hook("AISystem", "rpc_set_corruptor_beam_state", function (func, self, channel_id, unit_id, state, target_unit_id)
