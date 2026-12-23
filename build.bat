@@ -30,7 +30,7 @@ for /f "delims=" %%A in ('git status --porcelain 2^>nul') do set "dirty=-dirty"
 echo Build stamp: "%commit%%dirty%" on "%branch%"
 >> "build_log.txt" echo Build stamp: "%commit%%dirty%" on "%branch%"
 
-powershell -NoProfile -Command "& '..\..\vmb.exe' build 'Ping Compensation' -f .. 2>&1 | ForEach-Object { $line = $_.ToString(); $line; Add-Content -LiteralPath 'build_log.txt' -Value $line -Encoding UTF8 }; exit $LASTEXITCODE"
+powershell -NoProfile -Command "$log = @(); & '..\..\vmb.exe' build 'Ping Compensation' -f .. 2>&1 | ForEach-Object { $line = $_.ToString(); $line; $log += $line }; $code = $LASTEXITCODE; Add-Content -LiteralPath 'build_log.txt' -Value $log -Encoding UTF8; exit $code"
 set "exit_code=%errorlevel%"
 
 rem Remove the stamp so a build made without this script reports "unknown", not an old commit.
