@@ -1,6 +1,6 @@
 # Client-authoritative enemy melee
 
-Current stage: 2 Test plan, build 6.3. The plan ("Build 6.3 notes") was confirmed by Lance on 2026-12-23. No test plan and no code yet.
+Current stage: 2 Test plan, build 6.3. The test plan ("Build 6.3 test plan") was approved by Lance on 2026-12-23. No code yet. Next: 3 Implementation.
 
 ## Status
 
@@ -14,7 +14,7 @@ Design agreed with Lance on 2026-11-10 in a `/grill` session.
 | 4. Elites: families C and D, both ways (D48, D49) | Approved on 2026-11-16 with the fix for the client losing the host, and built the same day, `VERSION` 12 (see "Build 4 notes"). Lance ran it once solo as host the same day: no errors from the mod, and the elites' sweeps still reach the host (see "Playtest results"). Its timings were then rebuilt with that run, under a new rule for recoils (D51). First played with testers on 2026-12-01 and -02 (see "Playtest results"). |
 | 5. Specials, both ways (D49) | Designed on 2026-11-17, while build 4's playtest results are still to come (see "Build 5 design" and "Not yet tested"): build 5 is the disablers and the player's hits on every special (D52), shown at once on the target's screen (D53); build 5.1 the ranged specials and areas. Build 5 was written the same day, `VERSION` 13 (see "Build 5 notes"), and three gaps found after writing it were closed the same day. Build 5.1 was planned and written the same day, `VERSION` 14 (D57, see "Build 5.1 notes"). Lance then approved additions to it (D58, D59: the areas' ticks on the client, the ratling gunner's and archer's turning, the jet's bystanders), written the same day, still `VERSION` 14. `build.bat` compiled all of it, build 5 included, with no errors the same day (stamp `bb77f0c-dirty`), and it was committed as `c508468` on 2026-11-18; none of builds 5 and 5.1 has run in a game. The code review (D57) began the same day: its first group, 5.1's code, found nine things, all fixed the same day, still `VERSION` 14, compiled with no errors and committed as `40e08d7`, not yet run; its second, builds 4 and 5's `Disablers.lua`, `Host.lua` and `Client.lua`, found four, fixed the same day, compiled with no errors and committed as `09104fc`; its third, the reactions (`Reactions.lua`, `HostReactions.lua`, `Blasts.lua`), found eight, seven fixed the same day, compiled with no errors (stamp `09104fc-dirty`) and committed as `48bfd48`, not yet run, the eighth accepted for now (T20); its fourth and last, the support files, found three, fixed the same day, compiled with no errors (stamp `48bfd48-dirty`) and committed as `9ecc8bc` (see "Code review notes"). First played with testers on 2026-12-01 and -02 (see "Playtest results"). |
 | 6. Monsters and lords: family E (D49) | After builds 5 and 5.1 (T3) and the code review (D57, finished 2026-11-18, last commit `9ecc8bc`). Researched and designed with Lance on 2026-11-23 (D60 to D68, see "Build 6 design"): build 6 is family E, catapults and knock-downs at once, the chaos spawn's grab, the exalted champion's axe and the monsters' reactions; build 6.1 the bosses' vomit, beams, pools, waves and gun and enemy blasts on players. Build 6 planned the same day (see "Build 6 notes") and the plan approved (D69), to be written in three parts. Part (a), family E's common part, E1, E2, the chaos spawn's grab, catapults and knock-downs at once and the lords' families C and D, was written the same day, `VERSION` 15, compiled with no errors, reviewed (five fixes) and committed as `dac1001`; not yet run. Part (b), the charges (E3), the lords' attacks (E4), the jump slam and the axe, was written on 2026-11-24, still `VERSION` 15, compiled with no errors (stamp `dac1001-dirty`) and committed as `2e8da1a`, then reviewed the same day (three fixes, committed as `d5c0b20`); not yet run. Part (c), the monsters' reactions, the troll's downs and kills, grudge marks' stagger immunity (T15) and the bosses in the enemy-data check, was written the same day, still `VERSION` 15, compiled with no errors (stamp `d5c0b20-dirty`) and committed as `3b2d645`, then reviewed the same day (two fixes, built with no errors, stamp `3b2d645-dirty`; the third finding left to watch in the playtest); not yet run. Build 6.1 was researched and planned on 2026-11-24 (see "Build 6.1 notes") and the plan approved the same day (D70), to be written all at once; writing it found that vanilla pushes a player once per human machine for a face buff, and Lance chose one push only the same day (D71). It was written the same day, `VERSION` 16, and compiled with `build.bat` with no errors (stamp `99e5b81-dirty`) and committed as `0e6c9a7`; reviewed on 2026-11-25 (six findings, fixed or settled the same day and built again with no errors, stamp `0e6c9a7-dirty`); not yet run. The handout was rewritten for it on 2026-11-25 (builds 5 to 6.1 added, build 4's tests kept), and the mod built again with no errors (stamp `491d1be`). Its first playtest the same day stopped at once: a client's pool test read a stale position and the mod switched itself off (see "Playtest results"). The fix was made the same day, committed as `368e564` and uploaded. Its second try (2026-12-01) ran it with no caught errors until the host crashed on a client's pin booked while the host's leap was landing (see "Playtest results"); that fix was written and built with no errors the same day (stamp `368e564-dirty`), committed as `1fca828` and uploaded, but not yet run. Build 6.2 (T28, D72, D73) copies the host's enemy data onto a client whose data differs. It was planned and approved the same day, written on 2026-12-02 (`VERSION` 17), reviewed the same day (one fix) and committed as `e27ef2c` (see "Build 6.2 notes"). It was played the same day (build `d97d023`), four missions with one modded client: the first session in which a client's own staggers and kills ran, and build 6.2 worked. That session's logs and the 2026-12-01 ones, gone through on 2026-12-02 and -03, showed a client left stuck after a hook, elites' overheads that no client ever judged, and vortices that could never catch a modded player, among other things (see "Playtest results"). The fixes were written on 2026-12-03, still `VERSION` 17, and built with no errors (stamp `d97d023-dirty`), but not yet run (see "Fixes after the 2026-12-02 playtest"). Several attacks haven't come up in any log yet, so the big playtest (D56) goes on with the fixed build. |
-| Build 6.3: fixes from the playtests and the automated tests (D74) | The fixes of 2026-12-03 were committed as `ccdbb2b` and uploaded, and so was the fix for game 6.14 (`70e034a`, uploaded 2026-12-22). Automated tests with a host, clients and lag then ran that build on 2026-12-22 and -23 (`local-test/Testing_Brief.md`, run log) and found T35, T36 and T44. Build 6.3 (`VERSION` 18) is planned and confirmed, not written (see "Build 6.3 notes"). |
+| Build 6.3: fixes from the playtests and the automated tests (D74) | The fixes of 2026-12-03 were committed as `ccdbb2b` and uploaded, and so was the fix for game 6.14 (`70e034a`, uploaded 2026-12-22). Automated tests with a host, clients and lag then ran that build on 2026-12-22 and -23 (`local-test/Testing_Brief.md`, run log) and found T35, T36 and T44. Build 6.3 (`VERSION` 18) is planned and confirmed, with an approved test plan, not written (see "Build 6.3 notes" and "Build 6.3 test plan"). |
 
 Lance chose to playtest step 1 on its own before step 2 goes on top, and to build step 2 in one go rather than in parts.
 
@@ -36,6 +36,7 @@ Lance asked on 2026-11-17 for a note of what hasn't been tested, so it isn't for
 - **Build 6.** Charges, the lords' attacks, the rat ogre's leap, the thrown axe, the Chaos spawn's grab, knock-downs, a troll's fall or kill decided on a client, and grudge marks' stagger immunity.
 - **Build 6.1.** A vomit that hits (ten were seen, none aimed at the client), the stormfiend's beam, plague waves and with them the single push (D71), Deathrattler's gun, and the Drachenfels sorcerer's rings and death explosion.
 - **Build 6.2.** Data that can't be copied: everything that differed was copied.
+- **Blocking with a shield.** No playtest or automated test has blocked a monster's attack, a shot or a beam with one. Build 6.3's test plan covers the rat ogre's slam and the minotaur's charge (B11, B12). The rest goes with T45.
 - **How it feels at high ping** (Lance, 2026-11-17: "we will need to extensively test how all this ends up feeling for clients"). His concern: the higher a player's ping, the easier it may be for them to outrun attacks they couldn't before, as with backpedalling out of an elite's sweep and, before that, outturning an enemy's rotation. The attacks to watch are those the host starts from its view of the player, half a ping old, but that the player's screen judges against where they really are: above all the gutter runner's leap, which is aimed once, at launch (T17); then any swing a player backpedals out of, the elites' sweeps first; and the packmaster's hook. From build 6 (2026-11-23) add the monsters' charges (D65, T22), the rat ogre's jump slam, aimed once at launch as the leap is, and the monsters' and lords' running attacks and lunges, whose copy on a client trails the host's by half a ping while it runs at the player. From build 6.1 (D70) add the stormfiend's beam, whose path the host fixes as the attack starts, from its view of the target, and the lords' missiles, which explode where the host's copy hit. Test with a high-ping client (a far-away tester, or a tool that adds latency), and compare how often those attacks miss them with how often they miss a low-ping client (item 6 of "Checking the build 5 playtest").
 - **Older open questions** that only play can settle are under "Open questions".
 
@@ -1316,7 +1317,7 @@ Ten open items in one build: four bugs a player can notice (T35, T36, T44, T30),
 **2. Late pushes (T36), on clients.** `HitResults.lua` only.
 - *Why:* `AiUtils.damage_target` pushes the player for any damage it books, blocked damage too (`unit_extensions/human/ai_player_unit/ai_utils.lua:408`). For these attacks the client doesn't show that push, so the host's copy arrives a ping later.
 - *Fix:* wherever the host books damage for a hit, the client shows that damage's push too, in the game's order, through the function that also makes it drop the host's copy (`push_velocity`).
-- *Which attacks* (from the code): the slams of the rat ogre, the minotaur and the Chaos spawn, hit or blocked; the minotaur's and the bestigor's charge; Chaos warriors', bulwarks' and the exalted champion's sweeps, which push twice on a hit; blocked attacks of the Stormvermin champion and the warlord that still do damage; and the warlord's second double swing.
+- *Which attacks* (from the code): the slams of the rat ogre, the minotaur and the Chaos spawn, hit or blocked; the minotaur's and the bestigor's charge; Chaos warriors', bulwarks' and the exalted champion's sweeps, which push twice on a hit; blocked attacks of the Stormvermin champion and the warlord that still do damage, and those that book 0 damage, which push as well (Lance, 2026-12-23, on the test plan); and the warlord's second double swing.
 - *Expected:* every push at once and none a ping later. Two pushes at once are capped by the game itself (`add_external_velocity`), so a sweep pushes about as far as in the normal game. Today the second one comes late and adds nearly its full strength.
 
 **3. The stagger damage bonus (T44), on clients.** `Reactions.lua`.
@@ -1369,7 +1370,176 @@ Ten open items in one build: four bugs a player can notice (T35, T36, T44, T30),
 - *What must stay the same:* T44 changes the damage of every hit and T33 decides when a stagger shows, so `pc_heavy.py`, `pc_push.py`, `pc_ranged.py`, `pc_elites.py` and `keep.py` run again on the finished build.
 - *Review:* `/code-review high` in a fresh session with the review check, done inline without subagents. This replaces the medium depth of the first task text.
 
-**Next:** the test plan (stage 2), in a new session.
+**Next:** the implementation (stage 3), in a new session, by the test plan below.
+
+## Build 6.3 test plan (planned; approved by Lance on 2026-12-23, nothing run yet)
+
+What each test must show, written before any code. The results come from the decisions named in each heading, and where a decision says "as in the normal game", from the game's own rules. Results are recorded beside this plan, never over it, and a planned test or its expected result changes only when Lance says so.
+
+**Lance's answers on the draft (2026-12-23)**
+1. *Blocked lord attacks that do 0 damage (T36):* included. The game pushes the player for them too, so that push is also shown at once.
+2. *Which lord:* only the Stormvermin warlord, which uses both pieces of lord code that change. The Stormvermin champion and the warlord's other attacks wait for T45.
+3. *His own play test:* he doesn't mind playing in the test windows, but needs the tools and scenarios in them. So part H gets a test menu (N11).
+4. *Shields:* the Handmaiden has the spear and shield if the DLC is there, otherwise Kruber or Bardin. So B11 and B12 were added.
+5. *Difficulties:* the code must work out the bonus for any difficulty, not hold numbers from one, and a few tests on others confirm it. So part I was added, and a check in the review.
+
+**Set-up and terms**
+- *Set-up:* a host and one client in Against the Grain, `T.lag(0.075)` on both (about 230 ms ping), on Normal unless said. The client plays the Handmaiden with sword and shortbow. No bots, except in part A. New cases go beside the present scenarios, which don't change.
+- *At once:* in the frame of the hit or the next one. *Late:* 0.15 s or more after the hit.
+- *The host follows:* it applies the same stagger or kill without refusing it, and health matches on both copies 2 s later.
+- *Tries:* real attempts. One that doesn't count is repeated, up to twice the planned number. Too few real attempts is not a pass.
+- *Always:* no `[PingComp] ERROR`, script error or crash.
+- *How it is checked:* the mod's log lines on both copies, matched by swing or stagger number, and the tool's own measurements. Pictures only where a row says so.
+- *Before any mod code:* the N items are built and proved, then each new test runs once on today's build. Tests of a fix should fail there, and tests of unchanged behaviour should pass.
+- *Needs:* N1 to N13 are what the test tool can't do yet, listed after part I.
+
+**A. A bot leaves (T35, D5)**
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| A1 | A bot leaves just before a clan rat's swing lands | 10 | Every hit is booked once and costs the same health on both copies. None goes unanswered or is judged by the host | N1 |
+| A2 | The elf hits a rat inside the gap | 10 | It staggers or dies at once, and the host follows | N1 |
+| A3 | Three bots leave 0.1 s apart during an attack | 5 | As A1 | N1 |
+| A4 | Length of the gap in A1 to A3 | all | At most 0.4 s (today about 4 s). No "lost touch" or "back in touch" in chat | – |
+| A5 | The reconnection is held back for 6 s while rats attack | 3 | "Lost touch" shows after about 4 s and the host judges from then on. "Back in touch" shows afterwards. No swing is booked twice | N2 |
+| A6 | The host ends the mission during the gap | 2 | No error, nothing held is sent later, and the next mission connects normally | N2 |
+| A7 | Control: no bot leaves | 5 | Every hit is booked | – |
+
+**B. Late pushes (T36, principle 4).** In every row, all pushes come at once and none follows from the host. Speeds are right after the hit, ±5 %, with the player standing still. *Control:* the same attack on the host's own hero, which is the unmodified game, 3 times each; it must give the same speed.
+
+| # | Attack | Tries | Expected speed | Needs |
+|---|---|---|---|---|
+| B1 | Rat ogre's slam, hit | 5 | 8.0 m/s | N3 |
+| B2 | Rat ogre's slam, blocked with the sword | 5 | 5.6 m/s (4, then 8 cut to 1.6 by the game's cap) | N3 |
+| B3 | Minotaur's and Chaos spawn's slams, hit | 3 each | 8.0 m/s | N3 |
+| B4 | Minotaur's charge, hit | 5 | 9.5 m/s, plus the throw | N3 |
+| B5 | Bestigor's charge, hit, then blocked | 5 and 3 | Hit: 9.5 m/s plus the knock-down. Blocked: the knock-down only | N3, N4 |
+| B6 | Chaos warrior's two pushing sweeps, hit | 5 each | 5.0 and 9.0 m/s | N3 |
+| B7 | Bulwark's two pushing sweeps, hit | 3 each | 5.0 and 10.0 m/s (the second does no damage but still pushes) | N3, N4 |
+| B8 | Exalted champion's sweep, hit | 3 | 10.0 m/s | N3, N4 |
+| B9 | Warlord's cleave, blocked | 3 | 8.0 m/s (books 0 damage) | N3, N4 |
+| B10 | Warlord's second double swing, hit | 3 | 10.0 m/s | N3, N4 |
+| B11 | Rat ogre's slam, blocked with a shield | 5 | 4.0 m/s, one push, no health lost. The host books no damage here, so the fix must add no push | N3, N12 |
+| B12 | Minotaur's charge, blocked with a shield | 3 | 18.0 m/s (9, doubled by the game for a block), one push, no throw, no health lost | N3, N12 |
+
+**C. The stagger damage bonus (T44, D28).** "Both" means the damage worked out on the client and on the host, ±0.02. Critical hits don't count.
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| C1 | Aimed arrow at a marauder (16 health) | 5 | 16.65 on both (client today: 13.875). It dies at once | N5 |
+| C2 | Quick arrow at a marauder | 5 | 11.10 on both (client today: 9.25) | N5 |
+| C3 | Light swing, marauder not staggered | 5 | 3.885 on both, as today | N5 |
+| C4 | Light swing, one stagger step | 5 | Body 4.662, head 8.392, on both | N5 |
+| C5 | Light swing, two steps | 5 | Body 5.439, head 9.790, on both | N5 |
+| C6 | Quick arrow to the body of a marauder with 10 health | 10 | It dies at once, and the host follows | N5 |
+| C7 | The same with 12 health | 10 | It survives on both. The client never shows a death | N5 |
+| C8 | Quick arrow at a climbing marauder | 3 | 12.95 on both | N5, N7 |
+| C9 | C4 with the talent that adds a stagger step | 3 | Body 5.439, head 9.790, on both | N5, N6 |
+| C10 | A bomb blast among three staggered marauders | 3 | The same number on both for each marauder | N5, N6 |
+| C11 | A troll taken down, then killed | 3 | Each fall and death shows once, at once, and the host follows | – |
+
+The existing test D3 of `pc_ranged.py` (10 aimed arrows at a marauder, its expected result in `local-test/plans/keep-heavy-push-ranged.md`) should now pass. It passes 1 of 10 today.
+
+These numbers are for the elf's starter weapons on Normal. They belong to the test, never to the mod's code (part I).
+
+**D. A leap that ends on an obstacle (T30, T29, D52, D53, D74).** The tool makes the host's copy of the gutter runner bump into something at a chosen moment.
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| D1 | It bumps just after reaching a player who stands still | 10 | The pin shows at once, is booked and is never undone. Pictures from the host's window show how the fall looks | N8 |
+| D2 | It bumps 3 m short | 5 | The leap ends on both copies, with no pin on either | N8 |
+| D3 | The player dodges, then it bumps | 5 | No pin. It falls, and leaps again within 20 s | N8 |
+| D4 | D1, but it dies before the answer arrives | 3 | Refused and undone after about one ping. The client's log gives the host's reason | N8 |
+| D5 | D1 at about 700 ms ping | 3 | The host waits 0.5 s, then refuses. The client undoes the pin and logs the reason | N8 |
+| D6 | Control: a bump while leaping at the host's own hero | 3 | It falls in that frame, with no wait | N8 |
+| D7 | Ordinary leaps at a player who stands still | 10 | None undone because "the leap was over" (1 of 3 today) | – |
+| D8 | The new log line | all | One per leap: how it ended, its state and the distance | – |
+
+**E. Staggers in a vortex, falling or spawning (T33, D26, D74)**
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| E1 | Hit an enemy in a vortex | 10 | No stagger on either copy, same damage on both | N9 |
+| E2 | Hit a falling enemy | 10 | The client shows nothing of its own. If the host plays a stagger, it shows once, late | N9 |
+| E3 | Hit an enemy climbing out of the ground, at least 3 of them on a reused enemy | 10 | As E2 | N9 |
+| E4 | Hit again once each of these is over | 5 each | It staggers at once, and the host follows | N9 |
+| E5 | The message that ends a spawn never arrives | 3 | After the host's next animation, hits stagger at once again | N9 |
+| E6 | Hit a gutter runner while it spawns | 3 | It staggers at once, since its stagger comes first | N9 |
+| E7 | Hit an enemy climbing a ledge | 3 | No stagger, as today | N7 |
+
+In E2 and E3 the host refuses a stagger that hasn't started after 1 s. Its "never entered" count is expected there.
+
+**F. Small changes**
+
+| # | Item | Step | Expected | Needs |
+|---|---|---|---|---|
+| F1 | T29 | Every refusal in these runs | Same reason in both logs. Accepted ones give none | – |
+| F2 | T31 | The client starts with one different `bot_threat` value | Data counts as matching: no copying, no chat line, 5 of 5 hits decided on the client | N10 |
+| F3 | T31 | The same, plus one real difference | Only the real value is copied and logged. The client's own value is back after the mission | N10 |
+| F4 | T34 | An enemy is removed while its stagger shows, 3 times | The log says `from_host=parked`. `stagger_speedups.py` gives the same result with and without that line | – |
+| F5 | T37 | Start with a saved `off`, then type `/pingcomp debug off` | The log is written throughout, and the reply says it stays on in playtest builds. Checked on both copies | N10 |
+| F6 | T38 | Read the documents | No timing rebuilds mentioned, handout PDF rebuilt, and the log still has timing lines | – |
+
+**G. What must stay the same**
+- *Hook check:* `check_hooks.py` finds every hook in the game's 6.14 code, including the new ones.
+- *Existing scenarios, unchanged:* `pc_heavy`, `pc_push`, `pc_ranged`, `pc_elites`, `pc_monsters`, `pc_specials`, `pc_contact_gap` and `keep`.
+- *Expected:* the same results as last time, except for the bugs fixed here. Every verdict is booked as the client said.
+
+**H. Lance's play test, after the review's fixes.** Lance plays the client at about 230 ms, in a test window big enough to play in, with sound and their own keys. One command starts both windows. Everything else is done from Lance's own window with a small test menu (N11), so no console, no script and no second window is needed. The menu can:
+- start any of the steps below, and show on screen what to do and what a pass looks like
+- bring the same enemy back for another try, doing only the attack that step is about
+- heal, refill arrows, and switch dying off and on
+- clear all enemies, or place any enemy type and number for free play
+- switch the ping between about 230 ms and none, to feel the difference
+- mark the moment in both logs when something looks wrong
+
+Hero, weapon (sword or shield) and difficulty are chosen when starting.
+
+| # | Step | Pass |
+|---|---|---|
+| H1 | *Pushes:* let a rat ogre slam you 5 times, then block 5. Repeat with a Chaos warrior | One push with each hit, and no second tug |
+| H2 | *Kills:* shoot 10 marauders with aimed arrows | Those that die drop at once, without flinching first |
+| H3 | *Gutter runner:* let it pin you 5 times, then dodge 5 | A pin never lets go by itself, and the leaps look right to you |
+| H4 | *Climbing hordes:* hit enemies as they come out of the ground | None snaps between poses |
+| H5 | *Bots:* let one leave mid-fight | No "lost touch" message |
+
+**I. Other difficulties (T44, T36).** The bonus must come from the game's own data for the difficulty being played: 0.2 for each stagger step up to Cataclysm, 0.3 on Cataclysm 2 and 0.5 on Cataclysm 3 (`settings/difficulty_settings.lua`). *In the review:* read the code and confirm that no difficulty's number is written into it. The runs are short, on Legend and on Cataclysm 3, which has the biggest bonus:
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| I1 | Legend: light swing at a marauder's body, not staggered, then one stagger step | 3 each | The same number on both copies, ±0.02. The second is 1.2 times the first | N5, N13 |
+| I2 | The same on Cataclysm 3 | 3 each | The same number on both copies, ±0.02. The second is 1.5 times the first | N5, N13 |
+| I3 | On each: quick arrow to a marauder's body, its health set halfway between the damage without the bonus and with it | 5 each | It dies at once, and the host follows | N5, N13 |
+| I4 | On each: rat ogre's slam, blocked with the sword | 3 each | As B2: 5.6 m/s, all at once. The same health lost on both copies | N3, N13 |
+
+**What the test tool needs first**
+- **N1:** a bot that leaves at a chosen moment of a swing.
+- **N2:** the reconnection held back, and a mission ended by script.
+- **N3:** each push's time after the hit and the speed it gives, for both heroes.
+- **N4:** a bestigor, bulwark, exalted champion and warlord that attack on command.
+- **N5:** the damage number on both copies, and an enemy with a set health.
+- **N6:** a chosen talent, and a bomb blast set off by script.
+- **N7:** an enemy that climbs a ledge.
+- **N8:** a leap that bumps at a chosen moment.
+- **N9:** enemies in a vortex, falling, or climbing out of the ground, and a dropped end-of-spawn message.
+- **N10:** a copy that starts with a changed value or saved setting.
+- **N11:** the play window and test menu for part H. Proved by a run that uses every menu entry by script and finds its effect in the logs, and by a picture of the menu for Lance.
+- **N12:** a chosen weapon on either copy. The Handmaiden's spear and shield if the test copies have its DLC (Winds of Magic), otherwise Kruber's sword and shield, which is in the base game. The tool doesn't unlock DLC.
+- **N13:** a chosen difficulty, the same on both copies, set before any enemy appears.
+
+If one of these turns out to be impossible, the implementation session stops and asks Lance before writing mod code.
+
+**What this won't show**
+- *Limits of the set-up:* a real Steam connection, a real vortex, a natural bump, or how common these cases are in real missions.
+- *Another player's stagger:* it counts as one step on this screen, a limit the build notes accept. Seeing it needs three copies.
+- *Difficulties:* only Normal, Legend and Cataclysm 3 are played. The others use the same code with their own numbers.
+- *Shields:* only the slam and the charge. Shields against other attacks, and against shots and beams, wait for T45.
+- *Lords:* the Stormvermin champion, and the warlord's other attacks (T45).
+- *A hit that takes the player down:* no decision says whether its push should show.
+- *T29 for vortex catches and troll downs:* nothing here makes the host refuse one.
+- *A public release's debug setting (T37):* the review checks it by reading the code.
+
+*Time:* the existing scenarios take about an hour with game windows open. The new ones probably need at least as long, which is a guess.
 
 ## Game facts the design rests on
 
