@@ -130,7 +130,7 @@ end
 -- The game's own way out of each state, as the host's release messages do it (BTPackMasterAttackAction.leave,
 -- BTCorruptorGrabAction.leave, BTTargetPouncedAction.leave, and BTLeaveHooks.check_if_victim_was_grabbed,
 -- bt_leave_hooks.lua:22, for a chaos spawn's grab, which the player's grabbed state notices).
-local function undo(record, reason)
+local function undo(record, reason, refusal)
 	local target = record.target
 	local unit = record.unit
 	local status = Unit.alive(target) and ScriptUnit.has_extension(target, "status_system")
@@ -173,7 +173,8 @@ local function undo(record, reason)
 	forget(record)
 
 	pc.count("client_grab_undone")
-	pc.log("client grab=%d enemy=%s kind=%s undone: %s, after %.3fs", record.id, record.breed_name, record.kind, reason, pc.now() - record.started_t)
+	pc.log("client grab=%d enemy=%s kind=%s undone: %s, after %.3fs%s", record.id, record.breed_name, record.kind, reason, pc.now() - record.started_t,
+		refusal and refusal ~= "" and " reason=" .. refusal or "")
 end
 
 -- The last step out of a hook undone here: what the host's message would do once the game's release time has passed
@@ -195,7 +196,7 @@ local function finish_release(target, record, at_once)
 end
 
 -- The host's acknowledgement of a grab this screen showed (Host.lua, book_disabler).
-function disablers.acknowledged(id, result)
+function disablers.acknowledged(id, result, refusal)
 	local record = shown[id]
 
 	if not record then
@@ -206,7 +207,7 @@ function disablers.acknowledged(id, result)
 		pc.count("client_grab_applied")
 	else
 		pc.count("client_grab_refused")
-		undo(record, "the host refused it")
+		undo(record, "the host refused it", refusal)
 	end
 end
 

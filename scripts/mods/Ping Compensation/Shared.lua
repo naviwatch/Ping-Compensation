@@ -1,10 +1,11 @@
 local mod = get_mod("Ping Compensation")
 
 -- Host and client must run the same VERSION. Bump it whenever any message in CLAUDE.md's "Network messages" changes.
-local VERSION = 17
+local VERSION = 18
 
--- Playtest builds write the debug log by default, so testers don't have to remember /pingcomp debug on. Set this to
--- false for a public release: players who want the log can still switch it on, and their choice is remembered.
+-- Playtest builds always write the debug log, on every machine (T37), so no tester's session is lost to a switch left
+-- off. Set this to false for a public release: players who want the log can still switch it on, and their choice is
+-- remembered.
 local PLAYTEST_BUILD = true
 
 local MAX_ERRORS = 5
@@ -19,7 +20,8 @@ local pc = {
 	-- mission stays quiet. VMF drops the host from a client's user list whenever the host removes a bot (the build 3.2
 	-- playtest, Client.lua).
 	REPING_INTERVAL = 3,
-	debug = PLAYTEST_BUILD, -- /pingcomp debug, remembered once a player sets it
+	debug = PLAYTEST_BUILD, -- /pingcomp debug, remembered once a player sets it; always on in playtest builds (T37)
+	playtest = PLAYTEST_BUILD,
 	echo = false, -- /pingcomp echo, on the host: disagreements and unanswered swings also show in chat
 	facing = true, -- /pingcomp facing
 	dodgecount = true, -- /pingcomp dodgecount: apply the weapon's dodge count to clients, as the game does for the host
@@ -221,10 +223,31 @@ end
 local network_send = mod.network_send
 local network_register = mod.network_register
 
-mod.network_send = function (self, name, ...)
+-- T35: on a client, the messages to the host held while VMF has it off this client's list of users, when VMF would
+-- throw them away: { peer, t, messages }, or nil (Client.lua sends them once the host is back). Hellos and the version
+-- messages are never held.
+pc.hold = nil
+
+local NEVER_HELD = {
+	pc_hello = true,
+	pc_version_request = true,
+	pc_version_reply = true,
+}
+
+mod.network_send = function (self, name, recipient, ...)
+	local hold = pc.hold
+
+	if hold and recipient == hold.peer and not NEVER_HELD[name] and pc.clock() - hold.t <= pc.PEER_EXPIRY then
+		hold.messages[#hold.messages + 1] = { name, recipient, n = select("#", ...), ... }
+
+		pc.count("client_message_held")
+
+		return
+	end
+
 	pc.count("msg_sent_" .. tostring(name))
 
-	return network_send(self, name, ...)
+	return network_send(self, name, recipient, ...)
 end
 
 mod.network_register = function (self, name, callback)
@@ -384,7 +407,8 @@ end
 
 local saved_debug = mod:get("debug")
 
-if type(saved_debug) == "boolean" then
+-- A saved "off" counts only in a release build (T37).
+if type(saved_debug) == "boolean" and not PLAYTEST_BUILD then
 	pc.debug = saved_debug
 end
 

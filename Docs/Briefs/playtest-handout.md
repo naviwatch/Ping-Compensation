@@ -1,6 +1,6 @@
 # Ping Compensation: playtest handout
 
-For the mod's developers and playtesters. This describes **build 6.2** with the fixes of 2026-12-03. It is updated with every build that changes what you see or what to test.
+For the mod's developers and playtesters. This describes **build 6.3**. It is updated with every build that changes what you see or what to test.
 
 ## What the mod does
 
@@ -16,8 +16,9 @@ In this handout:
 
 ## What's new since build 4
 
-Builds 5 to 6.2 have been played only in part, so this covers all of them.
+Builds 5 to 6.3 have been played only in part, so this covers all of them.
 
+- **New in build 6.3.** A bot leaving the party no longer costs you your hits: your game holds what it sends and passes it on about a ping later, without the "lost touch" message. The second push of a slam, a charge or an elite's sweep comes with the hit instead of a moment after it. Your kills count the game's damage bonus against staggered enemies, so fewer enemies flinch and then die a moment late. A pounce counts if it reached you on your screen, even if the gutter runner then bumped into something. Staggers on enemies that are spawning, falling or in a vortex show as the host plays them, instead of jumping. A grab or pin that is undone says why in your log. Everyone, the host included, needs this build.
 - **Fixed since the 2026-12-02 playtest.** A packmaster's hook the host doesn't accept lets you go within about two seconds; before, you stayed stuck. Elites' overheads, and the Chaos warriors' sweeps, are judged on your screen; the host had still been judging most of them. A Blightstormer's vortex can catch you; before, the host refused every catch. An enemy that is climbing shows no stagger, as in the normal game.
 - **Specials.** The packmaster's hook, the gutter runner's pounce and the Lifeleech's grab are judged on your screen, and the grab or pin starts at once. Bullets, arrows, the warpfire thrower's jet and the fire it leaves, the globadier's gas and the Blightstormer's vortex are judged from where you really are, and their damage shows at once. Your hits decide specials' staggers and kills on your screen.
 - **Monsters and lords.** Their swings, slams, charges, the rat ogre's leap, the exalted champions' thrown axe and the Chaos spawn's grab are judged on your screen, and being thrown or knocked down plays at once, also from an elite's sweep. Your hits decide monsters' staggers and kills on your screen, and a Bile Troll falls the moment your hit brings it down.
@@ -32,7 +33,7 @@ Builds 5 to 6.2 have been played only in part, so this covers all of them.
 2. Every player runs the same mods that change weapons. Mods that change enemies needn't match: your game copies the host's enemy data. With Deathwish, every player still needs "Cata 3 & Deathwish" enabled, and only the host switches it on.
 3. In the keep, type `/pingcomp version`. Every player should show the same text in square brackets and "Enemy data matches yours". If a game has just copied the host's enemy data, that takes a few seconds.
 4. If chat shows an error from Ping Compensation in the keep, send your log to the developers before starting a mission.
-5. Everyone types `/pingcomp debug on` once, the host above all. The game remembers an earlier `off`, and a log without it lacks most of what the developers need.
+5. There is nothing to switch on for the log: playtest builds always write it, on every game, and `/pingcomp debug off` answers that it stays on.
 
 ## What to test
 
@@ -47,7 +48,7 @@ Play Champion or higher. Over the session, play against all three factions (Skav
 7. **Throws and knock-downs** (clients). Mark any that played twice, or a moment late.
 8. **Staggers, kills and falls** (clients). Hit, push and kill elites, specials and monsters, and watch the moment each stagger ends. The enemy should carry straight on. Hit a Bile Troll until it falls: it should fall at once. An enemy that is climbing should climb on when you hit it. Mark any pause, a fall that came late, or a climber that staggered and then jumped, with the enemy's name.
 9. **Build 3.2's tests** (clients). Hit, push and block gors, ungors, shielded stormvermin, marauders, fanatics and savages, and mark any pause after a stagger. One player uses a melee weapon with the Opportunist trait (more push power against attacking enemies) on plague monks and savages while they attack, and marks any hit that should have staggered one but didn't.
-10. **Losing touch** (clients). If chat says the mod lost touch with the host, mark it and note what had just happened, such as a player joining.
+10. **Losing touch** (clients). A bot leaving the party shouldn't make chat say the mod lost touch with the host any more. If it says so, mark it and note what had just happened, such as a player joining.
 11. **Watching others** (host, and clients near another player). Watch the staggers, recoils, grabs and falls other players cause. Mark any enemy or player that jumps, slides, freezes or reacts twice.
 12. **High ping** (the client with the highest ping). Mark any attack that has become too easy to avoid, above all the gutter runner's pounce, the packmaster's hook, monsters' charges and the rat ogre's leap, sweeps you backed out of, the stormfiend's warpfire and the lords' missiles.
 13. **Difficulty mods** (everyone). Early in the session, the host plays a mission with their usual difficulty mods switched on. At its start, chat may say that a player's enemy data differed from the host's and that the host's was copied; your staggers and kills should then still show at once. Mark it if chat says instead that hits are decided on the host, and note which mods the host had on.
@@ -98,7 +99,7 @@ Chat said a player's enemy data differed from yours (what it said, roughly when)
 
 ## Commands
 
-Typed into the game's chat. Every switch goes back to its default when the game restarts, except `debug`.
+Typed into the game's chat. Every switch goes back to its default when the game restarts.
 
 | Command | What it does |
 |---|---|
@@ -107,7 +108,7 @@ Typed into the game's chat. Every switch goes back to its default when the game 
 | `/pingcomp stats` | Totals since the mission started. Also written to the log when a mission ends. |
 | `/pingcomp timings` | Writes the stagger and recoil timings your game knows to the log. |
 | `/pingcomp missing` or `missing <enemy>` | What the timings still lack: each covered enemy and a line for the rest, or one enemy, such as `missing chaos_warrior`. |
-| `/pingcomp debug on` or `off` | The per-event lines in your log. On by default in playtest builds; your choice is remembered. |
+| `/pingcomp debug on` or `off` | The per-event lines in your log. Always on in playtest builds: `off` answers that it stays on. |
 | `/pingcomp recoil anim`, `full` or `off` | Clients. The recoil after your block: `anim` (default) plays it at once, `full` its movement too, `off` waits for the host. |
 | `/pingcomp attacks on` or `off` | Clients. Off leaves your staggers and kills to the host, a moment late. |
 | `/pingcomp predict on` or `off` | Clients. Off waits for the host before showing a hit on you. |
@@ -121,7 +122,7 @@ Typed into the game's chat. Every switch goes back to its default when the game 
 
 - **Judged on your screen:** every enemy's melee attacks, from trash to lords, including charges, leaps and the thrown axe; the hook, pounce and both grabs; enemies' bullets and arrows; the warpfire thrower's jet and fire, globadier gas and the Blightstormer's vortex; the Bile Troll's vomit, the stormfiend's warpfire, their pools and fire walls, and plague waves; enemies' explosions, and the Drachenfels lord's rings and death blast.
 - **Shown on your screen at once:** staggers and kills from your hits and blasts on every enemy but bulwarks and lords, and a Bile Troll's fall; the enemy's recoil after your block; the results of a hit on you, with its knockback, throw or knock-down; a grab, pin or vortex catch; each tick of damage from an area.
-- **Still as in the normal game**, so a moment late when you aren't the host: bulwarks' and lords' staggers; staggers and kills from damage over time; a packmaster's drag and hoist and a Lifeleech's drain once you are caught; the lords' missiles until they explode; a monster walking into you and pushing you aside; what an explosion a player set off does to you; and the staggers from another player's explosions.
+- **Still as in the normal game**, so a moment late when you aren't the host: bulwarks' and lords' staggers; staggers and kills from damage over time; a packmaster's drag and hoist and a Lifeleech's drain once you are caught; staggers on enemies that are spawning or falling, which play once that is over; the lords' missiles until they explode; a monster walking into you and pushing you aside; what an explosion a player set off does to you; and the staggers from another player's explosions.
 
 ## Known limits
 
@@ -139,9 +140,9 @@ Typed into the game's chat. Every switch goes back to its default when the game 
 - A charge, a bestigor's or a minotaur's, can be seen to strike you when your screen judged that it missed. You take no damage from it.
 - After repeated internal errors the mod switches itself off until the next mission and says so in chat. Send the log if you see that message.
 
-## Timings collected so far
+## Timings the mod ships with
 
-Every player's game times every enemy's staggers and recoils, so every playtest adds to this table. A stagger counts once its animation has a length, a recoil once it has a timing after at least one kind of swing. Enemies that share animations share their timings: slave rats, clan rats and ungors; marauders, shielded marauders, fanatics and maulers; and stormvermin patrols and gors.
+The mod ships with the stagger and recoil timings learned from earlier playtests. They are no longer rebuilt from new logs: they will be reworked with Fatshark's mod tools. Every game still writes its own timings to your log. A stagger counts once its animation has a length, a recoil once it has a timing after at least one kind of swing. Enemies that share animations share their timings: slave rats, clan rats and ungors; marauders, shielded marauders, fanatics and maulers; and stormvermin patrols and gors.
 
 <!-- tally start: written by Docs/rebuild_timings.py --handout -->
 | Enemy | Staggers timed | Recoils timed |
@@ -184,4 +185,4 @@ Every player's game times every enemy's staggers and recoils, so every playtest 
 | Other Beastmen (3 types) | 0 of 153 | 0 of 7 |
 <!-- tally end -->
 
-**For developers:** the message version is 17 (`VERSION` in `Shared.lua`), so build 6.2 can't play with build 6.1 or earlier. `CLAUDE.md` lists every hook, message and log line, and the design brief's "Not yet tested" and "Fixes after the 2026-12-02 playtest" say what to look for in the logs.
+**For developers:** the message version is 18 (`VERSION` in `Shared.lua`), so build 6.3 can't play with build 6.2 or earlier. `CLAUDE.md` lists every hook, message and log line, and the design brief's "Not yet tested" and "Fixes after the 2026-12-02 playtest" say what to look for in the logs.

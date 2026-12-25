@@ -223,6 +223,14 @@ local function push(target, speed, limit, direction, t)
 	push_velocity(target, speed * direction, limit, t)
 end
 
+-- T36: AiUtils.damage_target pushes the player with any damage it books, blocked damage and a booking of no damage too
+-- (ai_utils.lua:408 to :417): away from the attacker at the attack's player_push_speed, unless they are disabled. Called
+-- wherever the host books damage for a hit this screen shows, in the game's order, so that push shows at once and the
+-- host's copy of it is dropped (push_velocity).
+local function damage_push(unit, target, action, t)
+	push(target, action.player_push_speed, action.max_player_push_speed, Vector3.normalize(position(target) - position(unit)), t)
+end
+
 -- D71: a face buff (the troll's vomit's, a plague wave's, the grey seer's) pushes the player from every human machine
 -- that applies it (apply_vomit_in_face, buff_function_templates.lua:1219): this screen's own copy has pushed them
 -- (BossAreas.lua), and every other machine's push reaches them later as a push message, which is dropped: count of them,
@@ -396,25 +404,34 @@ function hit_results.box(swing, unit, target, blocked)
 
 	if damage then
 		amount = show_damage(swing, unit, target, damage, direction, t)
+
+		damage_push(unit, target, action, t)
+	end
+
+	-- The catapult (BTStormVerminAttackAction.catapult_enemy, bt_storm_vermin_attack_action.lua:531), through a block
+	-- too, unless the player is knocked down. It books its damage, and so its push, once more when the hit wasn't blocked
+	-- (:539), and comes before the action's own push, as the host books them.
+	local catapulted = false
+	local status = ScriptUnit.has_extension(target, "status_system")
+
+	if action.catapult then
+		if not blocked then
+			damage_push(unit, target, action, t)
+		end
+
+		if action.shove_speed and status and not status.knocked_down then
+			local velocity = direction * action.shove_speed
+
+			if action.shove_z_speed then
+				Vector3.set_z(velocity, action.shove_z_speed)
+			end
+
+			catapulted = hit_results.catapult(target, velocity, t)
+		end
 	end
 
 	if action.push then
 		push(target, action.player_push_speed, action.max_player_push_speed, direction, t)
-	end
-
-	-- The catapult (BTStormVerminAttackAction.catapult_enemy, bt_storm_vermin_attack_action.lua:531), through a block
-	-- too, unless the player is knocked down.
-	local catapulted = false
-	local status = ScriptUnit.has_extension(target, "status_system")
-
-	if action.catapult and action.shove_speed and status and not status.knocked_down then
-		local velocity = direction * action.shove_speed
-
-		if action.shove_z_speed then
-			Vector3.set_z(velocity, action.shove_z_speed)
-		end
-
-		catapulted = hit_results.catapult(target, velocity, t)
 	end
 
 	pc.log("client swing=%d box %s shown at once: estimate=%.1f push=%s catapult=%s", swing.id, blocked and "block" or "hit", amount, tostring(action.push and action.player_push_speed), tostring(catapulted))
@@ -442,6 +459,8 @@ function hit_results.monster(swing, unit, target, result)
 	if swing.kind == "slam" then
 		if result == "hit" then
 			amount = show_damage(swing, unit, target, nil, direction, t)
+
+			damage_push(unit, target, action, t)
 		else
 			if action.player_push_speed_blocked then
 				push_velocity(target, action.player_push_speed_blocked * direction, nil, t)
@@ -451,6 +470,8 @@ function hit_results.monster(swing, unit, target, result)
 
 			if result == "blocked" and action.blocked_damage then
 				amount = show_damage(swing, unit, target, action.blocked_damage, direction, t)
+
+				damage_push(unit, target, action, t)
 			end
 		end
 	else
@@ -459,12 +480,19 @@ function hit_results.monster(swing, unit, target, result)
 		if result == "hit" then
 			amount = show_damage(swing, unit, target, nil, direction, t)
 
+			damage_push(unit, target, action, t)
+
 			if not knocked_down then
 				moved = shove(unit, target, attack.player_push_speed, attack.player_push_speed_z, attack.catapult_player, t)
 			end
 		elseif result == "blocked" then
 			if action.blocked_damage then
 				amount = show_damage(swing, unit, target, action.blocked_damage, direction, t)
+
+				-- The chaos spawn's grab books no damage through a block (Host.lua, book_grab).
+				if not swing.grab then
+					damage_push(unit, target, action, t)
+				end
 			end
 
 			if not knocked_down then
@@ -530,6 +558,8 @@ function hit_results.charge(swing, unit, target, result, speed)
 	elseif swing.aimed and result ~= "shield" then
 		if result == "hit" then
 			amount = show_damage(swing, unit, target, action.damage, Vector3.normalize(to_target), t)
+
+			damage_push(unit, target, action, t)
 		end
 
 		-- BTChargeAttackAction._charged_at_player (:517), through a weapon's block too.
@@ -578,12 +608,16 @@ function hit_results.champion(swing, unit, target, result, from)
 
 		if action.blocked_damage then
 			amount = show_damage(swing, unit, target, action.blocked_damage, direction, t)
+
+			damage_push(unit, target, action, t)
+
+			moved = "push"
 		end
 	else
 		amount = show_damage(swing, unit, target, nil, direction, t)
 
 		if action.player_push_speed then
-			push_velocity(target, action.player_push_speed * Vector3.normalize(position(target) - position(unit)), action.max_player_push_speed, t)
+			damage_push(unit, target, action, t)
 
 			moved = "push"
 		end
@@ -657,6 +691,8 @@ function hit_results.axe(swing, unit, target, result, axe_position)
 
 	if result == "hit" then
 		amount = show_damage(swing, unit, target, nil, direction, t)
+
+		damage_push(unit, target, action, t)
 	end
 
 	pc.log("client swing=%d axe %s shown at once: estimate=%.1f moved=%s", swing.id, result, amount, moved)
@@ -674,6 +710,7 @@ function hit_results.shove(swing, unit, target, rotation)
 	local t = pc.now()
 	local amount = show_damage(swing, unit, target, nil, forward, t)
 
+	damage_push(unit, target, action, t)
 	push(target, action.impact_push_speed, action.max_impact_push_speed, forward, t)
 	pc.log("client swing=%d shove shown at once: estimate=%.1f push=%s", swing.id, amount, tostring(action.impact_push_speed))
 end

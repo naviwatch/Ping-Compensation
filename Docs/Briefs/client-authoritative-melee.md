@@ -1,6 +1,6 @@
 # Client-authoritative enemy melee
 
-Current stage: 2 Test plan, build 6.3. The test plan ("Build 6.3 test plan") was approved by Lance on 2026-12-23. No code yet. Next: 3 Implementation.
+Current stage: 4 Review, build 6.3 (next; Opus, in a new session). The mod code is written and built (2026-12-25, `VERSION` 18, stamp `b6db6a9-dirty`, the hook check passes), and every planned test Claude can run has passed ("Build 6.3 test results"). Committed on 2026-12-25; review it from this commit. Test plan ("Build 6.3 test plan") approved by Lance on 2026-12-23 and committed in `b6db6a9`. The test tool's additions (N1 to N13) are in `local-test` `4f07bfd`, the test cases in `ba45a76` and `113c8ea`, with set-up fixes (B10, I1, I2, E3) and the head option in `bdd50cf`. Lance approved changes to A3 and B3 (2026-12-24), and that a stance change doesn't end a spawn (2026-12-25). After the review's fixes: Lance's play test (part H).
 
 ## Status
 
@@ -272,7 +272,7 @@ Things settled while building step 2 that the decisions did not spell out. The f
 - **Only melee attacks and pushes were covered** (narrowed D29; reversed by D31). Ranged hits stay with the host because the game's projectile code already records its own predicted damage on the client (`player_projectile_unit_extension.lua:765`), so a second prediction would double it; career skills haven't been looked at. The coverage is `pc.REACTION_CHARGE_VALUES` (`light_attack`, `heavy_attack`, `action_push`), checked identically on both sides.
 - **The host did not shorten a client-decided stagger** (replaced by D32). The host applies it when the message arrives, so on the player's screen the enemy can stand still for about a ping between the end of its stagger and its next move. Shortening it like the recoil (D14) is harder: a stagger ends on an animation cue as well as a timer, and cutting the cue would cut the animation for everyone else. It is a candidate for the next step if testers notice the pause.
 - **How the client works out a stagger.** It calls the game's own `DamageUtils.calculate_stagger_player` with a stand-in for the host's blackboard put in `BLACKBOARDS` for the call (enemies have none on a client), so the stagger maths is the game's, not a copy. The stand-in records the client's own staggers, the staggers it sees the host play (their type is read from the animation; their strength counts as 1), the timers the breed's stagger code sets, and the `anim_cb_push_finished` and `anim_cb_stagger_immune` cues. The host's distance to its destination, used to choose a running stagger, isn't known on the client, so the distance to the player stands in for it.
-- **How the client works out a kill.** The game's own damage maths (`DamageUtils.calculate_damage`) and its client-side record of expected damage (`apply_client_predicted_damage`). The host's damage buffs (`apply_buffs_to_damage`) only run there and mostly add damage, so the client falls short of a kill more often than it overshoots. A kill plays through the game's own client death path (the damage, then `DeathSystem.kill_unit`), so the ragdoll, blood and on-kill effects are the vanilla ones; the host's later damage and death messages for that enemy are then dropped. The host finishes the enemy off 0.15 s after `pc_kill` arrives if the hit left it alive, credited to the player, and honours a kill whatever that player's hello says, because the enemy is already dead on their screen.
+- **How the client works out a kill.** The game's own damage maths (`DamageUtils.calculate_damage`) and its client-side record of expected damage (`apply_client_predicted_damage`). The damage maths adds damage for each stagger step of the enemy, which it reads from the host's blackboard, so the client runs it on the same stand-in as the stagger maths (build 6.3, T44; before, that missing bonus was why the client could show a stagger where the host saw a kill). The host's damage buffs (`apply_buffs_to_damage`) only run there, so a kill that depends on one still shows a ping later. A kill plays through the game's own client death path (the damage, then `DeathSystem.kill_unit`), so the ragdoll, blood and on-kill effects are the vanilla ones; the host's later damage and death messages for that enemy are then dropped. The host finishes the enemy off 0.15 s after `pc_kill` arrives if the hit left it alive, credited to the player, and honours a kill whatever that player's hello says, because the enemy is already dead on their screen.
 - **The echo, and what is held back** (refines D13). The client drops the host's copy of a stagger or recoil it already showed. Until that copy arrives, it also holds back the host's other animation changes for that enemy, because the host sent them before it applied the reaction and the reaction replaces them there too. D13 had the other way round ("unless something else has changed that enemy's animation meanwhile"); holding back avoids the enemy flicking into the old move and then replaying the reaction a ping late. If the host refuses the reaction, or no copy comes within 1.5 s, the newest change held back is played, so the screen catches up. A swing the host announces from that enemy before the copy arrives is cut at once on the client.
 - **Acknowledgements.** The host answers every predicted stagger and recoil with `pc_reaction_ack` (`applied` or `rejected`), so a refusal (the enemy died, someone else's stagger got there first, the behaviour tree didn't take it up within 1 s) is fixed at once instead of after a timeout.
 - **The host's reply to hellos.** A client now shows nothing early unless the host answered a hello in the last 4 s, so a modded client in a vanilla host's game, or one on a different build, stays vanilla instead of showing kills the host never makes.
@@ -1304,7 +1304,7 @@ Lance reported the stuck hook and asked for both sessions' logs to be checked ag
 6. Refusals: the host's reasons, above all for staggers.
 7. Timings: the new lengths' `shipped=` lines agree with the readings.
 
-## Build 6.3 notes (D74; plan confirmed 2026-12-23, no code yet)
+## Build 6.3 notes (D74; plan confirmed 2026-12-23; written, built and tested 2026-12-25, not yet reviewed)
 
 Ten open items in one build: four bugs a player can notice (T35, T36, T44, T30), one that no log has shown yet (T33), and five small changes. `VERSION` goes to 18, because a message and the enemy-data fingerprint change, so the host and every client need the new build. Lines of game files are from the reference at `f7945b66` (game 6.14.1), under `scripts/`.
 
@@ -1337,6 +1337,7 @@ Ten open items in one build: four bugs a player can notice (T35, T36, T44, T30),
 - *How often:* no log has shown one. The host's stats have counted them since `ccdbb2b`: none in the automated tests, but those had only 54 staggers from a client, on enemies spawned on open ground.
 - *Fix:* in a vortex, no stagger, and the hit only runs its on-stagger effects on the host, as for climbing. Falling or spawning, the client sends its stagger as now but shows nothing itself. The host's plays when the game gets to it, a ping late, as in the normal game.
 - *How the client knows:* a vortex from `vortex_loop` or `umbral_leap` until its landing is over; a fall from `falling_fwd` or `falling_bwd` until the first animation after `jump_down_land`; a spawn from the copy's appearance (`AiHuskBaseExtension.init` and `unfreeze`) and an animation within a second of it, until the teleport the host sends as the spawn ends (`rpc_teleport_unit_to`, `bt_spawning_action.lua:162`, `:205`), or the host's next animation for it. Without the second, an enemy whose teleport never came would show no stagger for the rest of its life.
+- *Changed on 2026-12-25, with Lance's OK:* a stance change (`to_combat`, `to_passive`) doesn't count as the next animation that ends a spawn. The host sent `to_combat` half a second into a climb out of the ground, and the client then showed a stagger the host hadn't started (E3).
 
 **6. Small changes**
 - **T29, both:** `pc_reaction_ack` gets a fifth value, `reason`, empty unless the host refused. The client logs it for grabs, pins, catches, staggers and downs.
@@ -1399,7 +1400,7 @@ What each test must show, written before any code. The results come from the dec
 |---|---|---|---|---|
 | A1 | A bot leaves just before a clan rat's swing lands | 10 | Every hit is booked once and costs the same health on both copies. None goes unanswered or is judged by the host | N1 |
 | A2 | The elf hits a rat inside the gap | 10 | It staggers or dies at once, and the host follows | N1 |
-| A3 | Three bots leave 0.1 s apart during an attack | 5 | As A1 | N1 |
+| A3 | Three bots leave 0.1 s apart during an attack. *Changed 2026-12-24, approved by Lance: two bots, since a host and one client leave room for two.* | 5 | As A1 | N1 |
 | A4 | Length of the gap in A1 to A3 | all | At most 0.4 s (today about 4 s). No "lost touch" or "back in touch" in chat | – |
 | A5 | The reconnection is held back for 6 s while rats attack | 3 | "Lost touch" shows after about 4 s and the host judges from then on. "Back in touch" shows afterwards. No swing is booked twice | N2 |
 | A6 | The host ends the mission during the gap | 2 | No error, nothing held is sent later, and the next mission connects normally | N2 |
@@ -1411,7 +1412,7 @@ What each test must show, written before any code. The results come from the dec
 |---|---|---|---|---|
 | B1 | Rat ogre's slam, hit | 5 | 8.0 m/s | N3 |
 | B2 | Rat ogre's slam, blocked with the sword | 5 | 5.6 m/s (4, then 8 cut to 1.6 by the game's cap) | N3 |
-| B3 | Minotaur's and Chaos spawn's slams, hit | 3 each | 8.0 m/s | N3 |
+| B3 | Minotaur's and Chaos spawn's slams, hit. *Changed 2026-12-24, approved by Lance: the Chaos spawn only, since the game's minotaur has no slam.* | 3 each | 8.0 m/s | N3 |
 | B4 | Minotaur's charge, hit | 5 | 9.5 m/s, plus the throw | N3 |
 | B5 | Bestigor's charge, hit, then blocked | 5 and 3 | Hit: 9.5 m/s plus the knock-down. Blocked: the knock-down only | N3, N4 |
 | B6 | Chaos warrior's two pushing sweeps, hit | 5 each | 5.0 and 9.0 m/s | N3 |
@@ -1540,6 +1541,66 @@ If one of these turns out to be impossible, the implementation session stops and
 - *A public release's debug setting (T37):* the review checks it by reading the code.
 
 *Time:* the existing scenarios take about an hour with game windows open. The new ones probably need at least as long, which is a guess.
+
+## Build 6.3 test results (2026-12-25)
+
+Recorded beside the plan above, which is unchanged but for the approved notes in it. Build `b6db6a9-dirty`, `VERSION` 18, not yet committed when tested; a host and one client at about 230 ms (`T.lag(0.075)` each), Normal unless said. The new cases are `local-test/scenarios/pc_63*.py`, the run folders are under `local-test/runs/`. Numbers count real attempts. The mod logged no error in any run, and neither game had a script error.
+
+| # | Result |
+|---|---|
+| A1 | Pass, 10 of 10 |
+| A2 | Pass, 10 of 10 |
+| A3 | Pass, 5 of 5 (two bots) |
+| A4 | Pass: longest gap 0.24 s over 25 attempts, no "lost touch" lines (about 4 s before) |
+| A5 | Pass, 3 of 3: "lost touch" after about 4 s, the host judged, contact came back, nothing booked twice |
+| A6 | Pass, 2 of 2 |
+| A7 | Pass, 5 of 5 |
+| B1 to B3 | Pass: 8.0 m/s (B1, B3), 4.0 then 5.6 m/s (B2), all at once. The host's own hero the same |
+| B4 | Pass, 5 of 5: 9.5 m/s and the throw |
+| B5 | Pass: hit 5 of 5, blocked 3 of 3 |
+| B6, B7 | Pass: 5.0 and 9.0 m/s (Chaos warrior), 5.0 and 10.0 m/s (bulwark) |
+| B8, B9 | Pass, 3 of 3: 10.0 m/s (exalted champion), 8.0 m/s (warlord's blocked cleave) |
+| B10 | Pass, 3 of 3, control 3 of 3 (10.0 m/s). See "Set-up changes" |
+| B11, B12 | Pass: 4.0 m/s and no health lost (slam on a shield), 18.0 m/s, no throw and no health lost (charge) |
+| C1 to C3 | Pass, 5 of 5 each: 16.65, 11.10 and 3.885 on both |
+| C4, C5 | Pass. Body, 5 of 5 each: 4.662 and 5.439 on both. Head, in a run aimed at the head: 8.392 on both (C4, 3 of 3) and 9.790 on both (C5, 1 of 1); its other swings hit the body, were critical, missed or came after the host's stagger had ended |
+| C6, C7 | Pass, 10 of 10 each: dies at once with 10 health, never shown dead with 12 |
+| C8 | Pass, 3 of 3: 12.95 on both |
+| C9 | Pass, 3 of 3 each: 5.439 (body) and 9.790 (head) on both. Failed at first: the host alone gives the talent's perk, so the client's maths now adds it |
+| C10 | Pass, 3 of 3: the same number on both for each marauder |
+| C11 | Pass, 3 of 3: each fall and death shown once, and the host followed |
+| D3 of `pc_ranged.py` | Pass, 10 of 10 (1 of 10 before) |
+| D1 to D6 | Pass: D1 10 of 10, D2 5 of 5, D3 5 of 5, D4 to D6 3 of 3 each. D5: the host waited 0.53 s, refused, and the client undid the pin with the reason |
+| D7 | Pass, 10 of 10 |
+| D8 | Pass: 76 lines for 76 leaps |
+| E1, E2 | Pass, 10 of 10 each |
+| E3 | Pass, 10 of 10, 9 of them on a reused enemy. Failed at first: the host sent `to_combat` during a climb out, hence the change of 2026-12-25 noted under T33 |
+| E4 | Pass, 5 of 5 after each of the vortex, the fall and the spawn |
+| E5 to E7 | Pass, 3 of 3 each. E2 and E3 show the expected "never entered" on the host |
+| F1 | Pass: 14 refusals, the same reason in both logs, and none on accepted ones |
+| F2 | Pass, 5 of 5: nothing copied, no chat line |
+| F3 | Pass, 3 of 3: only the real value copied and logged, and the client's own value back after the mission |
+| F4 | Pass, 3 of 3: `from_host=parked`, and `stagger_speedups.py` gives the same report with and without those lines |
+| F5 | Pass on both copies: a saved `off` is ignored, and `debug off` says the log stays on |
+| F6 | Pass: no rebuild mentioned, the handout's PDF rebuilt, timing lines still logged |
+| Hook check | Pass: 118 hooks, 0 differ |
+| Existing scenarios | No new faults (below) |
+| H | Lance's play test, after the review's fixes |
+| I1, I2 | Pass, 3 of 3 each: the same number on both copies, 1.2 times on Legend and 1.5 times on Cataclysm 3 after one stagger step. See "Set-up changes" |
+| I3 | Pass, 5 of 5 on each: dies at once, the host follows |
+| I4 | Pass on Legend and Cataclysm 3, 5 of 5 each (control 3 of 3): 4.0 then 5.6 m/s at once, the same health on both |
+
+**Existing scenarios.** `pc_heavy` 4 of 4, `pc_push` 9 of 9, `pc_ranged` 6 of 6 (D3 failed before), `keep` 11 of 11. `pc_elites`: all 114 verdicts booked as the client said (matched by hand), same health on both. `pc_specials`: hook, leap and grab all as before, the dead special's refusals now with their reason. `pc_contact_gap`: 60 hits seen, 60 booked, none unanswered (it failed before). `pc_monsters`: every verdict booked as the client said. Its first run showed no troll fall, because the client's swings reached the troll late; a rerun passed 3 of 3, falls and deaths. It also shows the minotaur often not charging, and small health differences while something burns (read a fraction of a second apart), as the runs of 2026-12-22 did.
+
+**Set-up changes** (no planned step or expected result changed):
+- *B10:* a try where the warlord walked into the hero is thrown out, since that push aside is T24's, not this fix's. The 6 m/s pushes aside from the combo's other swings are left out, as before.
+- *I1, I2:* the host staggers the marauder before the second swing. On Legend and Cataclysm 3 a stagger from a push or a light hit ended before the swing landed.
+- *E1 to E4 and E7:* the enemy hit has 60 health, so the hit doesn't kill it.
+- *E3:* the script's reuse count asked for the enemy by the wrong name, so it could never count one. Fixed.
+- *C4, C5, C9:* a `head` option aims the swing at the head. The first runs aimed at the chest and hit only the body.
+- *How tries are read:* a critical hit doesn't count (as the plan says), an arrow's two damage records are added, D2 reads only the leap that was bumped, and A's cases time the bot's leaving from the try before.
+
+**Found while testing** (in [the open items](../Open_Items.md)): T46 to T49, and T50, a hit in a stagger's last ping, where the client counts the bonus and the host no longer does (about 1 in 5 of the one-step swings on Normal).
 
 ## Game facts the design rests on
 

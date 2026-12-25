@@ -379,6 +379,7 @@ local function announce_disabler(unit, blackboard, kind)
 	local group = {
 		blackboard = blackboard,
 		jump_data = blackboard.jump_data,
+		target = target,
 		swings = {},
 		by_target = {},
 	}
@@ -1748,6 +1749,81 @@ local function leap_answer_due(group)
 	return false
 end
 
+local LEAP_BUMP_REACH = 2.5 -- metres: the leap's 1 m sphere, a player's width and a little for lag
+
+-- T30: whether a client's answer may still pin after the leap bumped into something: one from the player the leap was
+-- aimed at, or from one the host's gutter runner is by (it may have bumped into their body). For anyone else the leap
+-- ends as in vanilla.
+local function leap_pin_due(group, unit)
+	local position = Unit.world_position(unit, 0)
+
+	for i = 1, #group.swings do
+		local swing = group.swings[i]
+
+		if not swing.answered and not swing.host_judged and (swing.aimed or Unit.alive(swing.target) and Vector3.distance(Unit.world_position(swing.target, 0), position) <= LEAP_BUMP_REACH) then
+			return true
+		end
+	end
+
+	return false
+end
+
+-- BTFallAction's choice of fall animation (get_fall_animation, bt_fall_action.lua:5).
+local function fall_animation(unit, blackboard)
+	local velocity = blackboard.locomotion_extension:current_velocity()
+	local x, y = velocity.x, velocity.y
+
+	if x * x + y * y < 1e-07 then
+		return "falling_fwd"
+	end
+
+	local forward = Quaternion.forward(Unit.local_rotation(unit, 0))
+
+	return x * forward.x + y * forward.y >= 0 and "falling_fwd" or "falling_bwd"
+end
+
+-- Family F, called after BTCrazyJumpAction.run returns "failed". A leap that bumped into something on the host ends at
+-- once there (bt_crazy_jump_action.lua:340), but a client may still have seen it pin them before that. While such an
+-- answer is due, the leap is held for at most pc.GRAB_WAIT (leap_before): the fall plays at once, so every screen sees
+-- the leap end and each client's test stops there. The tree's falling branch would take over, so is_falling waits until
+-- the hold ends. Returns true when the leap is held.
+function host.leap_bumped(unit, blackboard, t)
+	local group = leaps[unit]
+	local data = blackboard.jump_data
+
+	if not group or blackboard ~= group.blackboard or not data or data ~= group.jump_data or group.left or group.bump_t
+		or data.state ~= "hit_obstacle" or not leap_pin_due(group, unit) then
+		return false
+	end
+
+	group.bump_t = t
+	blackboard.is_falling = false
+
+	Managers.state.network:anim_event(unit, fall_animation(unit, blackboard))
+	pc.count("host_leap_held")
+
+	return true
+end
+
+-- T30: one line for how each leap with a modded player's swing ended on the host, with the state it was in.
+function host.leap_ended(unit, group, reason)
+	if not pc.debug then
+		return
+	end
+
+	local ids = {}
+
+	for i = 1, #group.swings do
+		ids[i] = tostring(group.swings[i].id)
+	end
+
+	local target = group.target
+	local distance = target and Unit.alive(target) and Unit.alive(unit) and string.format("%.2fm", Vector3.distance(Unit.world_position(target, 0), Unit.world_position(unit, 0))) or "n/a"
+
+	pc.log("host leap swing=%s enemy=skaven_gutter_runner ended: reason=%s state=%s distance=%s held_after_bump=%s pinned=%s swings=%s", ids[1], tostring(reason),
+		tostring(group.jump_data.state), distance, tostring(group.bump_t ~= nil), tostring(group.pounced == true), table.concat(ids, ","))
+end
+
 -- Family F: BTTargetPouncedAction.enter moves the gutter runner's mover onto the player (bt_target_pounced_action.lua:30
 -- and :56), but a leap that has landed has none: landing switches it to snap_to_navmesh (bt_crazy_jump_action.lua:330),
 -- which takes its mover away (mover_helper.lua:45), and a client's answer can still arrive and be booked in the half
@@ -1808,6 +1884,18 @@ function host.leap_before(unit, blackboard, t)
 		blackboard.target_unit = target
 
 		return true
+	end
+
+	-- T30: a leap held after it bumped into something (leap_bumped). It ends as vanilla's bump does, falling, once no
+	-- answer is due or the time is up.
+	if group.bump_t then
+		if t - group.bump_t < pc.GRAB_WAIT and leap_pin_due(group, unit) then
+			return false, "running"
+		end
+
+		blackboard.is_falling = true
+
+		return false, "failed"
 	end
 
 	if data.state == "landing" and data.land_time then
@@ -2323,7 +2411,7 @@ local function book_grab(swing, result, multiplier, improved, direction)
 		end
 	end
 
-	mod:network_send("pc_reaction_ack", swing.peer, pc.VERSION, "grab", swing.id, refused and "rejected" or "applied")
+	mod:network_send("pc_reaction_ack", swing.peer, pc.VERSION, "grab", swing.id, refused and "rejected" or "applied", refused or "")
 	pc.count(not refused and "host_grab_booked" or outcome and "host_grab_hit_only" or "host_grab_refused")
 
 	if refused then
@@ -2696,7 +2784,7 @@ local function book_disabler(swing)
 		end
 	end
 
-	mod:network_send("pc_reaction_ack", swing.peer, pc.VERSION, "grab", swing.id, refused and "rejected" or "applied")
+	mod:network_send("pc_reaction_ack", swing.peer, pc.VERSION, "grab", swing.id, refused and "rejected" or "applied", refused or "")
 	pc.count(refused and "host_grab_refused" or "host_grab_booked")
 
 	-- By kind and reason, for the stats, which a host whose debug log is off writes too (the 2026-12-02 playtest's was).
@@ -3221,21 +3309,38 @@ mod:hook("BTCrazyJumpAction", "run", function (func, self, unit, blackboard, t, 
 		return func(self, unit, blackboard, t, dt)
 	end
 
-	local ok, pounce = pc.guard("host leap wait", host.leap_before, unit, blackboard, t)
+	local ok, pounce, held = pc.guard("host leap wait", host.leap_before, unit, blackboard, t)
 
 	if ok and pounce then
 		return "done"
 	end
 
-	return func(self, unit, blackboard, t, dt)
+	-- T30: held after a bump, so vanilla's run waits, or the hold has just ended.
+	if ok and held then
+		return held
+	end
+
+	local result = func(self, unit, blackboard, t, dt)
+
+	if result == "failed" then
+		local ok_bump, hold = pc.guard("host leap bump", host.leap_bumped, unit, blackboard, t)
+
+		if ok_bump and hold then
+			return "running"
+		end
+	end
+
+	return result
 end)
 
 -- Family F: the leap is over, whichever way, so a later answer can't pin anyone.
 mod:hook_safe("BTCrazyJumpAction", "leave", function (self, unit, blackboard, t, reason, destroy)
 	local group = leaps[unit]
 
-	if group and group.blackboard == blackboard then
+	if group and group.blackboard == blackboard and not group.left then
 		group.left = true
+
+		pc.guard("host leap log", host.leap_ended, unit, group, reason)
 	end
 end)
 

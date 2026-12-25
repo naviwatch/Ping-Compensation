@@ -632,10 +632,15 @@ function compat.active_toggles()
 end
 
 -- The entries of a table that the fingerprint reads, and so a round copies: string and number keys, with numbers,
--- strings, booleans or tables. Functions and the like are left out, on both sides.
+-- strings, booleans or tables. Functions and the like are left out, on both sides, and so are the bots' own values
+-- (keys beginning bot_threat, T31): only bots read them, and bots run on the host, so a copy leaves this client's.
 local function hashable(key, value)
 	local key_type = type(key)
 	local value_type = type(value)
+
+	if key_type == "string" and string.find(key, "^bot_threat") then
+		return false
+	end
 
 	return (key_type == "string" or key_type == "number") and (value_type == "number" or value_type == "string" or value_type == "boolean" or value_type == "table")
 end

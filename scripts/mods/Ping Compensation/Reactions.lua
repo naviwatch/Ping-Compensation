@@ -42,6 +42,23 @@ local trolls = {} -- enemy unit -> { go_id, state, predicted, down } for a troll
 local climbs = {} -- enemy unit -> { go_id, t, climbing } while the host keeps it within bounds, as it does in a climb (climbing)
 local climb_lookup = {} -- breed name -> { [animation] = true } for the animations its climbs begin with
 local CLIMB_START = 0.25 -- seconds after its bounds that a climb's animation still arrives; the host sends both at once
+-- T33: enemy unit -> { go_id, kind, landed, t } while the host's behaviour tree runs something before its stagger:
+-- "vortex" or "umbral" (the game throws the stagger away), "fall" or "spawn" (the stagger waits), and "new" for a copy
+-- that has just appeared, until an animation says it is spawning (note_state).
+local states = {}
+local order_lookup = {} -- breed name and node class -> whether its tree runs that node before its stagger
+local SPAWN_START = 1 -- seconds after a copy appears that its spawn's animation arrives
+local STATE_ANIMS = {
+	vortex_loop = "vortex",
+	umbral_leap = "umbral",
+	falling_fwd = "fall",
+	falling_bwd = "fall",
+}
+local STATE_NODES = {
+	fall = "BTFallAction",
+	spawn = "BTSpawningAction",
+}
+local STANCE_ANIMS = { to_combat = true, to_passive = true } -- a change of stance, which doesn't end a spawn
 local dead = {} -- enemy unit -> { health = its health extension, t } for enemies killed on this screen
 local stagger_lookup = {} -- breed name -> { [animation] = stagger type }
 local recoil_lookup = {} -- breed name -> { [animation] = true } for its recoil animations
@@ -748,6 +765,132 @@ local function climbing(unit)
 	return climb ~= nil and climb.climbing == true and climb.go_id == Managers.state.unit_storage:go_id(unit)
 end
 
+-- T33: keeps track of the states above from the host's animations. A vortex lasts until its landing is over (the
+-- landing's animation, then its end cue or the next animation; an umbral leap's "idle"), a fall until the first
+-- animation after its landing, a spawn until the host's next animation for it, a change of stance aside, or its
+-- teleport (reactions.teleported).
+local function note_state(unit, go_id, anim)
+	local state = states[unit]
+
+	if state and state.go_id and state.go_id ~= go_id then
+		state = nil
+		states[unit] = nil
+	end
+
+	local kind = STATE_ANIMS[anim]
+	local breed = state and Unit.get_data(unit, "breed")
+
+	if kind then
+		states[unit] = { go_id = go_id, kind = kind }
+	elseif not state then
+		return
+	elseif state.kind ~= "new" and breed and stagger_type_of(breed, anim) then
+		-- The host has staggered it, so whatever it was in is over.
+		states[unit] = nil
+	elseif state.kind == "new" then
+		if pc.now() - state.t <= SPAWN_START then
+			state.kind = "spawn"
+			state.go_id = go_id
+		else
+			states[unit] = nil
+		end
+	elseif state.kind == "spawn" and STANCE_ANIMS[anim] then
+		return -- the host can send one while the enemy is still climbing out
+	elseif state.kind == "spawn" or state.kind == "umbral" or state.landed then
+		states[unit] = nil
+	elseif state.kind == "vortex" and (anim == "vortex_landing" or anim == "sot_landing") or state.kind == "fall" and anim == "jump_down_land" then
+		state.landed = true
+	end
+end
+
+-- Whether this breed's behaviour tree comes to class_name's node before its stagger node, so a stagger waits while
+-- that node runs. A gutter runner's stagger comes before its spawning, for one.
+local function before_stagger(breed, class_name)
+	local key = breed.name .. " " .. class_name
+	local cached = order_lookup[key]
+
+	if cached == nil then
+		local function walk(node, depth)
+			if type(node) ~= "table" or depth > 30 then
+				return nil
+			end
+
+			if node[1] == "BTStaggerAction" then
+				return false
+			elseif node[1] == class_name then
+				return true
+			end
+
+			for i = 2, #node do
+				local found = walk(node[i], depth + 1)
+
+				if found ~= nil then
+					return found
+				end
+			end
+
+			return nil
+		end
+
+		cached = walk(breed_tree(breed), 0) == true
+		order_lookup[key] = cached
+	end
+
+	return cached
+end
+
+-- What the host does with a stagger of this enemy now: "vortex" when it throws it away, "fall" or "spawn" when it
+-- plays it only once that is over, or nil.
+local function stagger_waits(unit, breed)
+	local state = states[unit]
+
+	if not state or state.kind == "new" or state.go_id ~= Managers.state.unit_storage:go_id(unit) then
+		return nil
+	end
+
+	if state.kind == "vortex" or state.kind == "umbral" then
+		return "vortex"
+	end
+
+	return before_stagger(breed, STATE_NODES[state.kind]) and state.kind or nil
+end
+
+-- This client has a new copy of an enemy, or one used again (AiHuskBaseExtension.init and unfreeze).
+function reactions.appeared(unit)
+	states[unit] = { kind = "new", t = pc.now() }
+end
+
+-- The host teleported an enemy, as it does when a spawn ends (bt_spawning_action.lua:162 and :205).
+function reactions.teleported(go_id)
+	local unit = Managers.state.unit_storage:unit(go_id)
+	local state = unit and states[unit]
+
+	if state and (state.kind == "new" or state.kind == "spawn") then
+		states[unit] = nil
+	end
+end
+
+local function copy_table(source)
+	local copy = {}
+
+	for key, value in pairs(source) do
+		copy[key] = value
+	end
+
+	return copy
+end
+
+-- A copy of the stand-in, with the tables a stagger writes into (its shield and its combo's record), for a stagger
+-- this screen sends but doesn't show (stagger).
+local function copy_fake(fake)
+	local copy = copy_table(fake)
+
+	copy.shield = copy.shield and copy_table(copy.shield)
+	copy.combo_attack_data = copy.combo_attack_data and copy_table(copy.combo_attack_data)
+
+	return copy
+end
+
 -- T15: the buff on this screen's copy of the enemy that makes it stagger immune, if any (pc.STAGGER_IMMUNE_BUFFS). The
 -- host adds a grudge mark's buffs as server-controlled buffs (TerrorEventUtils.apply_breed_enhancements,
 -- terror_event_utils.lua:101), which reach every client (BuffSystem.add_buff, buff_system.lua:305).
@@ -787,8 +930,16 @@ local function dead_here(unit)
 	return true
 end
 
--- How far the enemy is from where the host has it, for the debug log when this screen hands it back.
+local PARKED_BELOW = -500 -- the game parks dead and removed enemies 600 m under the map (breed_freezer.lua:3)
+
+-- How far the enemy is from where the host has it, for the debug log when this screen hands it back. "parked" once the
+-- game has put it away under the map, where the distance would say nothing (T34).
 local function offset_from_host(unit)
+	-- A frozen enemy no longer counts as alive, so ask the game's own list of them first.
+	if FROZEN[unit] or Unit.alive(unit) and Unit.local_position(unit, 0).z < PARKED_BELOW then
+		return "parked"
+	end
+
 	local network = pc.network()
 	local game = network and network:game()
 	local go_id = Managers.state.unit_storage:go_id(unit)
@@ -798,6 +949,10 @@ local function offset_from_host(unit)
 	end
 
 	local host_position = GameSession.game_object_field(game, go_id, "position")
+
+	if host_position and host_position.z < PARKED_BELOW then
+		return "parked"
+	end
 
 	return host_position and Vector3.distance(Unit.local_position(unit, 0), host_position) or nil
 end
@@ -1159,6 +1314,17 @@ local CUE_TIMINGS = {
 -- Animation cues seen on this client's copy of an enemy, which the host's blackboard records the same way
 -- (animation_callback_templates.lua:31, :37 and :857).
 function reactions.animation_callback(unit, callback_name)
+	-- T33: an enemy thrown out of a vortex has landed and got up (note_state).
+	if callback_name == "anim_cb_landing_finished" then
+		local state = states[unit]
+
+		if state and state.kind == "vortex" and state.landed then
+			states[unit] = nil
+		end
+
+		return
+	end
+
 	local measure = measuring[unit]
 	local timing_kind = measure and CUE_TIMINGS[measure.kind][callback_name]
 
@@ -1255,7 +1421,7 @@ local function send(message, ...)
 	end
 end
 
-local function finish_prediction(prediction, reason, catch_up)
+local function finish_prediction(prediction, reason, catch_up, refusal)
 	if predictions[prediction.unit] == prediction then
 		predictions[prediction.unit] = nil
 	end
@@ -1308,8 +1474,8 @@ local function finish_prediction(prediction, reason, catch_up)
 
 	local offset = pc.debug and offset_from_host(prediction.unit)
 
-	pc.log("client %s=%s enemy=%s ended: %s, echo=%s, held=%s, moved=%.2fm, from_host=%s, lasted=%.3fs", prediction.kind, tostring(prediction.id), prediction.breed_name, reason, tostring(prediction.echo_seen), tostring(held ~= nil), prediction.moved,
-		offset and string.format("%.2fm", offset) or "n/a", pc.now() - prediction.started_t)
+	pc.log("client %s=%s enemy=%s ended: %s, echo=%s, held=%s, moved=%.2fm, from_host=%s, lasted=%.3fs%s", prediction.kind, tostring(prediction.id), prediction.breed_name, reason, tostring(prediction.echo_seen), tostring(held ~= nil), prediction.moved,
+		offset == "parked" and offset or offset and string.format("%.2fm", offset) or "n/a", pc.now() - prediction.started_t, refusal and refusal ~= "" and " reason=" .. refusal or "")
 end
 
 local function start_prediction(kind, id, unit, breed, echo, moves, scale, hold, t)
@@ -1533,6 +1699,10 @@ local function work_out_stagger(unit, breed, fake, attacker, damage_profile, tar
 	elseif climbing(unit) then
 		refused = "climbing"
 		pc.count("client_stagger_climbing")
+	elseif stagger_waits(unit, breed) == "vortex" then
+		-- T33: the host throws a stagger away in a vortex (bt_in_vortex_action.lua:24 and :185).
+		refused = "in a vortex"
+		pc.count("client_stagger_vortex")
 	end
 
 	local direction = attack_direction
@@ -1768,10 +1938,15 @@ local function stagger(unit, breed, attacker, damage_profile, profile_name, targ
 		return
 	end
 
-	local anim, idle_event, rotation, variable_scale = enter_stagger(unit, breed, fake, attacker, stagger_type, duration, length, stagger_value, direction, anim_scale, always_stagger, is_push, t)
+	-- T33: falling or spawning, the host plays the stagger only once that is over. This screen sends it as usual but
+	-- shows nothing of its own, and leaves the stand-in as it was: the host's stagger counts when it plays.
+	local waits = stagger_waits(unit, breed)
+	local anim, idle_event, rotation, variable_scale = enter_stagger(unit, breed, waits and copy_fake(fake) or fake, attacker, stagger_type, duration, length, stagger_value, direction, anim_scale, always_stagger, is_push, t)
 
 	if not anim then
-		stagger_over(fake)
+		if not waits then
+			stagger_over(fake)
+		end
 		pc.count("client_hit_no_stagger_animation")
 		pc.print("client hit enemy=%s type=%d: no stagger animation found for this breed, so nothing was staggered", breed.name, stagger_type)
 
@@ -1808,6 +1983,13 @@ local function stagger(unit, breed, attacker, damage_profile, profile_name, targ
 		detonation_death(unit, t)
 		pc.count("client_detonation_kill")
 		pc.log("client stagger=%d enemy=%s type=%d: its detonation had begun, so it dies (the host's behaviour tree kills it)", id, breed.name, stagger_type)
+
+		return
+	end
+
+	if waits then
+		pc.count("client_stagger_waits_" .. waits)
+		pc.log("client stagger=%d enemy=%s type=%d duration=%.2f length=%.2f anim=%s push=%s accumulated=%.2f, not shown here: the host plays it after the %s", id, breed.name, stagger_type, duration, length, anim, tostring(is_push), fake.stagger or 0, waits)
 
 		return
 	end
@@ -1984,9 +2166,90 @@ local function troll_damage(unit, breed, attacker, health, action, amount, damag
 	return true
 end
 
+-- The talents that count stagger steps on top (the "mainstay", "smiter" and "assassin" ones) are given by the host
+-- alone (buffer = "server" in their settings), so this screen's copy of its own hero lacks their perks. The talents a
+-- player put on are noted as the game applies them, and their perks lent to the hero's buffs while the maths runs.
+local STAGGER_PERKS = {
+	finesse_stagger_damage = true,
+	linesman_stagger_damage = true,
+	smiter_stagger_damage = true,
+}
+local talent_ids_applied = setmetatable({}, { __mode = "k" }) -- by talent extension
+
+mod:hook_safe("TalentExtension", "apply_buffs_from_talents", function (self, talent_ids)
+	talent_ids_applied[self] = talent_ids
+end)
+
+local function add_talent_perks(attacker)
+	local talents = ScriptUnit.has_extension(attacker, "talent_system")
+	local buffs = ScriptUnit.has_extension(attacker, "buff_system")
+
+	if not talents or not buffs or not buffs._perks or Managers.state.game_mode:has_activated_mutator("whiterun") then
+		return
+	end
+
+	local counts = {}
+
+	-- Those applied since this mod loaded, else the ones saved for the career.
+	for _, id in ipairs(talent_ids_applied[talents] or talents:get_talent_ids()) do
+		local talent = TalentUtils.get_talent_by_id(talents._hero_name, id)
+
+		if talent and talent.buffer == "server" then
+			for _, name in ipairs(talent.buffs or {}) do
+				local template = BuffUtils.get_buff_template(name)
+
+				for _, buff in ipairs(template and template.buffs or {}) do
+					for _, perk in ipairs(buff.perks or {}) do
+						if STAGGER_PERKS[perk] then
+							counts[perk] = (counts[perk] or 0) + 1
+						end
+					end
+				end
+			end
+		end
+	end
+
+	for perk, count in pairs(counts) do
+		buffs._perks[perk] = (buffs._perks[perk] or 0) + count
+	end
+
+	return buffs, counts
+end
+
+local function remove_talent_perks(buffs, counts)
+	for perk, count in pairs(counts or {}) do
+		buffs._perks[perk] = buffs._perks[perk] - count
+	end
+end
+
+-- T44: the game's damage maths adds damage for each stagger step of the enemy, at most two, and two for a climbing
+-- one, and lets the attacker's talents count the steps (damage_utils.lua:525 to :561). It reads them from the host's
+-- blackboard, which a client doesn't have, so it runs on the stand-in: the steps the enemy had before this hit. A
+-- stagger another player caused counts as one step here, since its strength isn't sent.
+local function damage_with_steps(unit, breed, t, attacker, ...)
+	local fake = fake_for(unit, breed)
+
+	expire_timers(fake, t)
+
+	fake.is_climbing = climbing(unit) or nil
+
+	local buffs, counts = add_talent_perks(attacker)
+	local ok, amount = pcall(with_stand_ins, unit, fake, DamageUtils.calculate_damage, DamageOutput, unit, attacker, ...)
+
+	remove_talent_perks(buffs, counts)
+	fake.is_climbing = nil
+
+	if not ok then
+		error(amount, 0)
+	end
+
+	return DamageUtils.networkify_damage(amount or 0)
+end
+
 -- The damage half of DamageUtils.server_apply_hit (damage_utils.lua:3666) and add_damage_network_player (:1864), as
--- far as this client can follow it: the host's damage buffs (apply_buffs_to_damage) only run there, and they mostly
--- add damage, so this guess falls short of a kill more often than past one. Returns true if the hit kills.
+-- far as this client can follow it: the game's damage maths, with the stagger bonus from the stand-in (T44). The host's
+-- damage buffs (apply_buffs_to_damage) only run there, so a kill that depends on one still shows a ping late. Returns
+-- true if the hit kills.
 local function damage(unit, breed, attacker, damage_profile, target_index, hit_zone_name, hit_position, attack_direction, damage_source_name, t)
 	if hit.blocking then
 		return false
@@ -2016,17 +2279,24 @@ local function damage(unit, breed, attacker, damage_profile, target_index, hit_z
 		end
 	end
 
-	local amount
+	local amount, recorded
 
 	if damage_profile.instant_death then
-		amount = health:current_health()
+		amount = DamageUtils.networkify_damage(health:current_health())
 	else
 		local target_settings = damage_profile.targets and damage_profile.targets[target_index] or damage_profile.default_target
+		local boost_curve = BoostCurves[target_settings.boost_curve_type]
 
-		amount = DamageUtils.calculate_damage(DamageOutput, unit, attacker, hit_zone_name, power_level, BoostCurves[target_settings.boost_curve_type], hit.boost_curve_multiplier, hit.is_critical_strike, damage_profile, target_index, hit.backstab_multiplier, damage_source_name)
+		if already_recorded then
+			-- What the game's projectile code worked out and recorded, without the stagger steps: it takes the default
+			-- target's boost curve and no backstab (player_projectile_unit_extension.lua:713 and :762).
+			local recorded_curve = BoostCurves[damage_profile.default_target.boost_curve_type]
+
+			recorded = DamageUtils.networkify_damage(DamageUtils.calculate_damage(DamageOutput, unit, attacker, hit_zone_name, power_level, recorded_curve, hit.boost_curve_multiplier, hit.is_critical_strike, damage_profile, target_index, nil, damage_source_name) or 0)
+		end
+
+		amount = damage_with_steps(unit, breed, t, attacker, hit_zone_name, power_level, boost_curve, hit.boost_curve_multiplier, hit.is_critical_strike, damage_profile, target_index, hit.backstab_multiplier, damage_source_name)
 	end
-
-	amount = DamageUtils.networkify_damage(amount or 0)
 
 	if amount <= 0 then
 		return false
@@ -2040,9 +2310,17 @@ local function damage(unit, breed, attacker, damage_profile, target_index, hit_z
 	end
 
 	-- The game's own record of damage a client expects (player_projectile_unit_extension.lua:765 does the same). The
-	-- host's damage message takes it off again when it arrives.
+	-- host's damage message takes it off again when it arrives. For a hit the game recorded itself, only the stagger
+	-- bonus it left out is added (T44), within the game's limit per hit (generic_health_extension.lua:285).
 	if not already_recorded then
 		health:apply_client_predicted_damage(amount)
+	elseif recorded then
+		local cap = health._damage_cap_per_hit or math.huge
+		local extra = math.min(amount, cap) - math.min(recorded, cap)
+
+		if extra > 0 then
+			health:apply_client_predicted_damage(extra)
+		end
 	end
 
 	if health:client_predicted_is_alive() then
@@ -2290,6 +2568,7 @@ function reactions.host_animation(go_id, anim_id, variable_id, variable_value)
 	local anim = NetworkLookup.anims[anim_id]
 
 	note_climb(unit, go_id, anim)
+	note_state(unit, go_id, anim)
 
 	-- A gutter runner pinning this player on this screen while the host's copy still flies or lands, and a chaos spawn's
 	-- own grab animation, which this screen played as it showed the grab (Disablers.lua, D67).
@@ -2485,7 +2764,7 @@ function reactions.troll_synced(unit, health, set_max_health, state)
 	record.predicted = 0
 end
 
-mod:network_register("pc_reaction_ack", function (sender, version, kind, id, result)
+mod:network_register("pc_reaction_ack", function (sender, version, kind, id, result, reason)
 	if pc.is_server() or sender ~= pc.host_peer() or version ~= pc.VERSION then
 		return
 	end
@@ -2493,7 +2772,7 @@ mod:network_register("pc_reaction_ack", function (sender, version, kind, id, res
 	-- A disabler's grab or pin this screen showed at once (D53).
 	if kind == "grab" then
 		if pc.disablers then
-			pc.guard("client grab ack", pc.disablers.acknowledged, id, result)
+			pc.guard("client grab ack", pc.disablers.acknowledged, id, result, reason)
 		end
 
 		return
@@ -2502,7 +2781,7 @@ mod:network_register("pc_reaction_ack", function (sender, version, kind, id, res
 	-- A vortex's catch this screen showed at once (D53, Areas.lua).
 	if kind == "catch" then
 		if pc.areas then
-			pc.guard("client catch ack", pc.areas.acknowledged, id, result)
+			pc.guard("client catch ack", pc.areas.acknowledged, id, result, reason)
 		end
 
 		return
@@ -2511,6 +2790,11 @@ mod:network_register("pc_reaction_ack", function (sender, version, kind, id, res
 	local prediction = by_key[tostring(kind) .. ":" .. tostring(id)]
 
 	if not prediction then
+		-- A stagger this screen never showed (T33) or has already ended: the refusal is still logged (T29).
+		if result ~= "applied" then
+			pc.log("client %s=%s refused by the host: reason=%s", tostring(kind), tostring(id), tostring(reason))
+		end
+
 		return
 	end
 
@@ -2520,7 +2804,7 @@ mod:network_register("pc_reaction_ack", function (sender, version, kind, id, res
 		pc.count("client_ack_applied")
 	else
 		pc.count("client_ack_rejected")
-		finish_prediction(prediction, "the host refused it", true)
+		finish_prediction(prediction, "the host refused it", true, reason)
 	end
 end)
 
@@ -2570,6 +2854,12 @@ function reactions.update(dt)
 			climbs[unit] = nil
 		end
 	end
+
+	for unit, state in pairs(states) do
+		if not Unit.alive(unit) or not HEALTH_ALIVE[unit] or state.kind == "new" and t - state.t > SPAWN_START then
+			states[unit] = nil
+		end
+	end
 end
 
 function reactions.clear()
@@ -2578,6 +2868,7 @@ function reactions.clear()
 	fakes = {}
 	trolls = {}
 	climbs = {}
+	states = {}
 	predictions = {}
 	by_key = {}
 	dead = {}
@@ -2692,6 +2983,26 @@ end)
 mod:hook_safe("WeaponSystem", "rpc_ai_weapon_shoot_end", function (self, channel_id, owner_unit_id)
 	if not pc.is_server() and not pc.broken then
 		pc.guard("client shooting", reactions.shooting, owner_unit_id, false)
+	end
+end)
+
+-- T33: a new copy of an enemy, or one used again, and the teleport that ends its spawn (reactions.appeared and
+-- reactions.teleported). Husk extensions exist only on clients.
+mod:hook_safe("AiHuskBaseExtension", "init", function (self, extension_init_context, unit, extension_init_data)
+	if not pc.broken and not pc.is_server() then
+		pc.guard("client enemy appeared", reactions.appeared, unit)
+	end
+end)
+
+mod:hook_safe("AiHuskBaseExtension", "unfreeze", function (self, unit, data)
+	if not pc.broken and not pc.is_server() then
+		pc.guard("client enemy appeared", reactions.appeared, unit)
+	end
+end)
+
+mod:hook_safe("LocomotionSystem", "rpc_teleport_unit_to", function (self, channel_id, game_object_id, position, rotation)
+	if not self.is_server and not pc.broken then
+		pc.guard("client spawn teleport", reactions.teleported, game_object_id)
 	end
 end)
 

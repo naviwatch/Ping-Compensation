@@ -474,7 +474,7 @@ mod:network_register("pc_area", function (sender, version, kind, go_id, inside)
 		-- A player the host already has inside it (its own test took them while this client was quiet) stays caught.
 		local caught = ok and (outcome == "booked" or outcome == "already inside")
 
-		mod:network_send("pc_reaction_ack", sender, pc.VERSION, "catch", go_id, caught and "applied" or "rejected")
+		mod:network_send("pc_reaction_ack", sender, pc.VERSION, "catch", go_id, caught and "applied" or "rejected", caught and "" or tostring(outcome or "an error"))
 	elseif not pc.boss_areas then
 		ok, outcome = true, "not loaded"
 	elseif kind == "vomit" then
@@ -1334,7 +1334,7 @@ local function show_catch(unit, go_id, target, status, t)
 	pc.log("client area=vortex go=%d caught: shown at once", go_id)
 end
 
-local function undo_catch(go_id, record, why)
+local function undo_catch(go_id, record, why, reason)
 	catches[go_id] = nil
 
 	local status = Unit.alive(record.target) and ScriptUnit.has_extension(record.target, "status_system")
@@ -1351,7 +1351,7 @@ local function undo_catch(go_id, record, why)
 	end
 
 	pc.count("client_vortex_undone")
-	pc.log("client area=vortex go=%d catch undone: %s", go_id, why)
+	pc.log("client area=vortex go=%d catch undone: %s%s", go_id, why, reason and reason ~= "" and " reason=" .. reason or "")
 end
 
 -- The pull and the catch, for this player, as _update_attract_players runs them on the host (vortex_extension.lua:548
@@ -1493,7 +1493,7 @@ function areas.update(dt)
 	end
 end
 
-function areas.acknowledged(go_id, result)
+function areas.acknowledged(go_id, result, reason)
 	local record = catches[go_id]
 
 	if not record then
@@ -1506,7 +1506,7 @@ function areas.acknowledged(go_id, result)
 		pc.count("client_vortex_applied")
 	else
 		pc.count("client_vortex_refused")
-		undo_catch(go_id, record, "the host refused it")
+		undo_catch(go_id, record, "the host refused it", reason)
 	end
 end
 

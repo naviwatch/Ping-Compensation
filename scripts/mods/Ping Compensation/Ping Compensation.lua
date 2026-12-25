@@ -31,6 +31,7 @@ local TRACKED_CALLBACKS = {
 	anim_cb_stagger_immune = true,
 	anim_cb_blocked_cooldown = true,
 	anim_cb_stunned_finished = true,
+	anim_cb_landing_finished = true,
 }
 
 -- The damage frames of the attack families: anim_cb_damage (A, single swings, C, elites' sweeps and overheads, and E,
@@ -222,6 +223,12 @@ local function switch(name, value)
 
 		if wanted == nil then
 			pc.say("Usage: /pingcomp %s on|off", name)
+
+			return
+		end
+
+		if name == "debug" and not wanted and pc.playtest then
+			pc.say("The debug log stays on in playtest builds.")
 
 			return
 		end

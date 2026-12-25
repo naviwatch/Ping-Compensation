@@ -2963,6 +2963,96 @@ local function keep_in_touch(dt)
 	end
 end
 
+local function send_hello(host_peer)
+	mod:network_send("pc_hello", host_peer, pc.VERSION, pc.attacks and true or false, pc.compat.fingerprint())
+end
+
+-- T35: VMF drops the host from this client's list of users as the host removes a bot (above), and throws away what
+-- this client sends from then on. So the moment VMF says the host has left, this client holds what it sends to the
+-- host (Shared.lua), asks VMF on the next frame to connect again, and once VMF says the host is back sends a hello and
+-- then the held messages, in order. After pc.PEER_EXPIRY the host judges this player itself, so they are dropped.
+-- keep_in_touch stays as the fallback.
+local reconnect_due = false
+
+local function drop_held(why)
+	local hold = pc.hold
+
+	if not hold then
+		return
+	end
+
+	pc.hold = nil
+	reconnect_due = false
+
+	if #hold.messages > 0 then
+		pc.count("client_message_dropped", #hold.messages)
+	end
+
+	pc.log("client held messages dropped, %d of them: %s", #hold.messages, why)
+end
+
+local function send_held(hold)
+	send_hello(hold.peer)
+
+	for i = 1, #hold.messages do
+		local message = hold.messages[i]
+
+		mod:network_send(unpack(message, 1, message.n + 2))
+	end
+
+	pc.log("client back in touch with the host after %.3fs: a hello and %d held messages sent", pc.clock() - hold.t, #hold.messages)
+end
+
+mod.on_user_left = function (player)
+	if pc.broken or pc.is_server() or not player or player.peer_id ~= pc.host_peer() then
+		return
+	end
+
+	pc.hold = pc.hold or {
+		peer = player.peer_id,
+		t = pc.clock(),
+		messages = {},
+	}
+	reconnect_due = true
+
+	pc.log("client VMF dropped the host (a bot or player leaving): holding what this client sends it")
+end
+
+mod.on_user_joined = function (player)
+	local hold = pc.hold
+
+	if pc.broken or not hold or not player or player.peer_id ~= hold.peer then
+		return
+	end
+
+	-- Sent straight away, so the wrapper must no longer hold them.
+	pc.hold = nil
+	reconnect_due = false
+
+	pc.guard("client held messages", send_held, hold)
+end
+
+-- Each frame while messages are held: the ping the frame after VMF dropped the host, and the time limit.
+local function hold_upkeep()
+	local hold = pc.hold
+
+	if not hold then
+		return
+	end
+
+	if pc.clock() - hold.t > pc.PEER_EXPIRY then
+		drop_held("the host has been gone too long")
+	elseif reconnect_due then
+		reconnect_due = false
+
+		if Managers.player:player_from_peer_id(hold.peer) then
+			pc.guard("client vmf ping", ping_vmf)
+		else
+			drop_held("the host has left the game")
+		end
+	end
+end
+
 -- The next update sends a hello at once, so the host hears about a changed /pingcomp attacks switch straight away.
 function client.hello_now()
 	hello_timer = 0
@@ -3031,6 +3121,8 @@ function client.update(dt)
 		end
 	end
 
+	pc.guard("client held upkeep", hold_upkeep)
+
 	hello_timer = hello_timer - dt
 
 	if hello_timer <= 0 then
@@ -3039,7 +3131,7 @@ function client.update(dt)
 		local host_peer = pc.host_peer()
 
 		if host_peer then
-			mod:network_send("pc_hello", host_peer, pc.VERSION, pc.attacks and true or false, pc.compat.fingerprint())
+			send_hello(host_peer)
 		end
 	end
 
@@ -3058,6 +3150,7 @@ function client.clear()
 	contact_lost = false
 	reping_timer = 0
 	released_after_break = false
+	drop_held("the mission ended")
 	own_hit_boxes = {}
 	own_triggers = {}
 

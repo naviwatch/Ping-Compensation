@@ -76,8 +76,9 @@ for name, value in pairs(pc.stagger_types) do
 	stagger_names[value] = name
 end
 
-local function ack(peer, kind, id, result)
-	mod:network_send("pc_reaction_ack", peer, pc.VERSION, kind, id, result)
+-- reason says why the host refused (T29), and is empty otherwise.
+local function ack(peer, kind, id, result, reason)
+	mod:network_send("pc_reaction_ack", peer, pc.VERSION, kind, id, result, reason or "")
 end
 
 local function known(lookup, name)
@@ -639,7 +640,7 @@ local function apply_stagger(sender, id, go_id, stagger_type, duration, length, 
 		pc.count("host_stagger_refused")
 		pc.count("host_stagger_refused_" .. (counted_as or reason) .. ":")
 		pc.log("host stagger=%d from=%s refused: %s", id, name_of(sender), reason)
-		ack(sender, "stagger", id, "rejected")
+		ack(sender, "stagger", id, "rejected", reason)
 	end
 
 	-- A client whose hello has expired had its hits staggered by the host itself, so a second stagger would be wrong.
@@ -719,7 +720,7 @@ local function apply_stagger(sender, id, go_id, stagger_type, duration, length, 
 
 	if previous then
 		pc.count("host_stagger_replaced")
-		ack(previous.peer, "stagger", previous.id, "rejected")
+		ack(previous.peer, "stagger", previous.id, "rejected", "replaced by a newer stagger")
 	end
 
 	local suicide_run = blackboard.suicide_run
@@ -761,7 +762,7 @@ mod:network_register("pc_stagger", function (sender, version, id, go_id, stagger
 		pc.print("host rejected a malformed stagger from %s", name_of(sender))
 
 		if type(id) == "number" then
-			ack(sender, "stagger", id, "rejected")
+			ack(sender, "stagger", id, "rejected", "a malformed stagger")
 		end
 
 		return
@@ -808,7 +809,7 @@ mod:network_register("pc_blast_staggers", function (sender, version, damage_sour
 			pc.print("host rejected a malformed blast stagger from %s", name_of(sender))
 
 			if type(id) == "number" then
-				ack(sender, "stagger", id, "rejected")
+				ack(sender, "stagger", id, "rejected", "a malformed stagger")
 			end
 		end
 	end
@@ -849,7 +850,7 @@ function host_reactions.before_stagger_enter(node, unit, blackboard, t)
 	-- stagger picks its own animation, as in vanilla.
 	if record.stagger ~= blackboard.stagger then
 		pc.count("host_stagger_overtaken")
-		ack(record.peer, "stagger", record.id, "rejected")
+		ack(record.peer, "stagger", record.id, "rejected", "another stagger overtook it")
 
 		return nil
 	end
@@ -1089,7 +1090,7 @@ function host_reactions.after_stagger_enter(unit, blackboard, t, record)
 
 	pc.log("host stagger=%d from=%s enemy=%s anim=%s applied=%s moved=%s timing=%s speed=%.2f lead=%.3fs length=%s", record.id, name_of(record.peer), record.breed_name, record.anim, tostring(applied), format_distance(record.moved),
 		tostring(record.timing), record.speed or 1, record.lead or 0, record.duration and string.format("%.2fs", record.duration) or "unknown")
-	ack(record.peer, "stagger", record.id, applied and "applied" or "rejected")
+	ack(record.peer, "stagger", record.id, applied and "applied" or "rejected", not applied and "the host's enemy played its own animation" or nil)
 end
 
 function host_reactions.end_forcing()
@@ -1117,7 +1118,7 @@ function host_reactions.recoil_booked(swing, blackboard, recoil)
 	local previous = recoils[swing.attacker]
 
 	if previous then
-		ack(previous.peer, "recoil", previous.id, "rejected")
+		ack(previous.peer, "recoil", previous.id, "rejected", "replaced by a newer recoil")
 	end
 
 	recoils[swing.attacker] = {
@@ -1144,7 +1145,7 @@ function host_reactions.recoil_refused(swing, recoil, reason)
 
 	pc.count("host_recoil_refused")
 	pc.log("host swing=%d recoil %s refused: %s", swing.id, recoil.anim, reason)
-	ack(swing.peer, "recoil", swing.id, "rejected")
+	ack(swing.peer, "recoil", swing.id, "rejected", reason)
 end
 
 -- Called before BTBlockedAction.enter. Returns the client recoil it is entering, or for a covered enemy's other
@@ -1296,7 +1297,7 @@ function host_reactions.after_recoil_enter(unit, blackboard, t, record)
 
 	if record.refused then
 		pc.count("host_recoil_own_animation")
-		ack(record.peer, "recoil", record.id, "rejected")
+		ack(record.peer, "recoil", record.id, "rejected", "not an animation this recoil can play here")
 		watch_recoil_end(unit, blackboard, t, record, "vanilla's animation")
 
 		return
@@ -1659,7 +1660,7 @@ local function schedule_down(sender, id, go_id)
 	local function refuse(reason)
 		pc.count("host_down_refused")
 		pc.log("host down=%d from=%s refused: %s", id, name_of(sender), reason)
-		ack(sender, "down", id, "rejected")
+		ack(sender, "down", id, "rejected", reason)
 	end
 
 	-- Unlike a kill, it doesn't answer the stagger skipped here for that hit: a blast's down is followed by its
@@ -1734,7 +1735,7 @@ local function finish_down(record)
 	if not Unit.alive(unit) or not HEALTH_ALIVE[unit] or Managers.state.unit_storage:go_id(unit) ~= record.go_id or not BLACKBOARDS[unit] then
 		pc.count("host_down_refused")
 		pc.log("host down=%d from=%s refused: the troll died first", record.id, name_of(record.peer))
-		ack(record.peer, "down", record.id, "rejected")
+		ack(record.peer, "down", record.id, "rejected", "the troll died first")
 
 		return
 	end
@@ -1756,7 +1757,7 @@ local function finish_down(record)
 	else
 		pc.count("host_down_refused")
 		pc.log("host down=%d from=%s enemy=%s refused: it is %s here", record.id, name_of(record.peer), record.breed_name, tostring(state))
-		ack(record.peer, "down", record.id, "rejected")
+		ack(record.peer, "down", record.id, "rejected", "it is " .. tostring(state) .. " here")
 	end
 end
 
@@ -1816,7 +1817,7 @@ local function stagger_not_entered(unit, blackboard, record, t)
 	pc.count("host_stagger_not_entered_" .. doing .. ":")
 	pc.log("host stagger=%d from=%s enemy=%s never entered: %s, dropped=%s, stagger_prohibited=%s, after %.2fs", record.id, name_of(record.peer), tostring(record.breed_name), doing, tostring(not blackboard or not blackboard.stagger),
 		tostring(blackboard and blackboard.stagger_prohibited == true), t - record.t)
-	ack(record.peer, "stagger", record.id, "rejected")
+	ack(record.peer, "stagger", record.id, "rejected", "never entered: " .. doing)
 end
 
 function host_reactions.update()
@@ -1865,7 +1866,7 @@ function host_reactions.update()
 			end
 
 			pc.count("host_recoil_not_entered")
-			ack(record.peer, "recoil", record.id, "rejected")
+			ack(record.peer, "recoil", record.id, "rejected", "never entered")
 		end
 	end
 

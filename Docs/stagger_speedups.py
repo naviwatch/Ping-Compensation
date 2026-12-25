@@ -26,6 +26,7 @@ MIN_HOST_STAGGER = 0.1  # MIN_HOST_STAGGER in HostReactions.lua
 HOST = re.compile(r"\[PingComp\] host stagger=(\d+) from=(.*?) enemy=([a-z_]+) anim=([a-z_0-9]+) applied=true .*?"
                   r"timing=([a-z ,]+) speed=([0-9.]+) lead=([0-9.]+)s length=([0-9.]+)s")
 TIMING = re.compile(r"\[PingComp\] host stagger=\d+ from=(.*?) enemy=.*? timing=([a-z ,]+) speed=")
+# A line whose enemy was parked under the map says from_host=parked, which this doesn't match, so it is passed over (T34).
 CLIENT = re.compile(r"\[PingComp\] client stagger=(\d+) enemy=([a-z_]+) ended: ([^,]+),.* from_host=([0-9.]+)m, lasted=([0-9.]+)s")
 
 
