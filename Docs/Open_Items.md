@@ -8,16 +8,16 @@ Everything still to do for this mod: bugs, features, tests and open decisions. T
 
 | Item | What | Kind | State |
 |---|---|---|---|
-| T35 | Hits are lost when a bot leaves | Bug | Passes by script; review and play test next |
-| T36 | The push from slams, charges and elites' sweeps arrives late | Bug | Passes by script; review and play test next |
-| T44 | The client leaves out the stagger damage bonus, so some of its kills arrive late | Bug | Passes by script; review and play test next |
-| T30 | A pounce that ends on an obstacle is refused | Bug | Passes by script; review and play test next |
-| T29 | Tell the client why a grab was refused | Change | Passes by script; review and play test next |
-| T31 | Leave bot-only data out of the data check | Change | Passes by script; review and play test next |
-| T33 | Staggers on enemies that are spawning, falling or in a vortex | Bug | Passes by script; review and play test next |
-| T34 | Log line for enemies parked under the map | Change | Passes by script; review and play test next |
-| T37 | Debug log always on in playtest builds | Change | Passes by script; review and play test next |
-| T38 | No more timing rebuilds from logs | Change | Done in the documents; review next |
+| T35 | Hits are lost when a bot leaves | Bug | Passes by script, reviewed; play test next |
+| T36 | The push from slams, charges and elites' sweeps arrives late | Bug | Passes by script, reviewed; play test next |
+| T44 | The client leaves out the stagger damage bonus, so some of its kills arrive late | Bug | Passes by script, reviewed; play test next |
+| T30 | A pounce that ends on an obstacle is refused | Bug | Passes by script, reviewed; play test next |
+| T29 | Tell the client why a grab was refused | Change | Passes by script, reviewed; play test next |
+| T31 | Leave bot-only data out of the data check | Change | Passes by script, reviewed; play test next |
+| T33 | Staggers on enemies that are spawning, falling or in a vortex | Bug | Passes by script, reviewed; play test next |
+| T34 | Log line for enemies parked under the map | Change | Passes by script, reviewed; play test next |
+| T37 | Debug log always on in playtest builds | Change | Passes by script, reviewed; play test next |
+| T38 | No more timing rebuilds from logs | Change | Done in the documents, reviewed; close with build 6.3 |
 | Playtest | The big playtest goes on (brief, "Not yet tested") | Test | To test |
 | T45 | Test what builds 4 to 6.2 still have open, by script | Test | Open, after build 6.3, in its own session |
 | T15 | Grudge marks' stagger immunity | Change | To test |
@@ -28,6 +28,7 @@ Everything still to do for this mod: bugs, features, tests and open decisions. T
 | T48 | Make sure the mod works with Deathwish | Test | Open |
 | T49 | The data check did not notice a changed attack damage on a client | Bug | Decide (explained: the level load puts it back) |
 | T50 | The host works out your damage itself, so it can differ from your screen | Change | Open |
+| T51 | A stagger right after a climb out of the ground can show too early | Bug | Decide |
 | T10 | Batch the acknowledgements and kills | Change | Decide |
 | T16 | Why recoil readings vary (extra logging) | Task | Decide |
 | T22 | Charges: how they look and land | Change | Watch |
@@ -91,6 +92,7 @@ All ten are written, built and tested by script (2026-12-25, `VERSION` 18, stamp
 - **T48. Make sure the mod works with Deathwish** (Lance, 2026-12-24). In Lance's words, Deathwish "drastically increases stagger resistances of enemies regardless of difficulty (and is something we will want to make compatible with ping compensation anyway)". The mod already mirrors the Deathwish of "Cata 3 & Deathwish" on clients (D34), but no automated test has run with it, and build 6.3's stagger damage bonus and staggers should be checked under it.
 - **T49. The data check did not notice a changed attack damage on a client** (build 6.3's test F3, 2026-12-24). A test run changed `BreedActions.skaven_storm_vermin.special_attack_cleave.damage` from 30 to 31 on the client only; the client's value was never reported as different or copied, although `damage` is one of the action fields `Compat.lua` reads. The cause is not known: check whether the level load replaces the value or the check reads another table. *Explained 2026-12-25, from the code:* the level load replaces it. `SET_BREED_DIFFICULTY` (`settings/breeds.lua:194`) rewrites each attack's `damage`, `blocked_damage` and `diminishing_damage` from its difficulty tables at every level load (the cleave has `difficulty_damage`), so the test's change at start-up was gone before the check read the data. A mod that changes `damage` directly is undone the same way. Proposed: close it as not a fault, for Lance to decide.
 - **T50. The host works out your damage itself, so it can differ from your screen** (seen 2026-12-25, build 6.3's tests I1 and C4). **Lance, 2026-12-25:** "keep in mind, the client is handling all the damage application they are affected by and perform themselves and then that gets propagated to the host and the host trusts them, this is so the game can feel as responsive as possible for each client (client authoritative networking is the goal of this mod)." **The mod does not do all of this yet.** The client decides what happens (hit, block, dodge, stagger, kill), but no message carries a damage amount: the host works out the damage a player deals and takes itself. For a player's own hits that is D28 ("the host applies your hit as usual"). Where it showed: the host ends a client's stagger one round trip early (D32), so for the last 0.23 s (at 230 ms) that the client's screen still shows the enemy staggered, the host no longer counts it. A light combo's second swing comes about 0.8 s after the first, as long as a marauder's short stagger, and 5 of 25 one-step swings fell in that window on Normal. The client worked out 8.392 to the head and the host booked 6.993. A kill is honoured; otherwise the enemy keeps the difference. To do: the host books the client's number. It changes D28 and a message (`VERSION`), so it starts with a plan; proposed as its own build after 6.3. Damage the player takes is to be looked at in the same plan.
+- **T51. A stagger right after a climb out of the ground can show too early** (seen 2026-12-25 in the review of build 6.3, in the logs of the tests E3, E4 and E8). When a climb ends more than half a metre above or below walkable ground, the host plays a landing (`jump_down_land`) and keeps the enemy in its spawn until the landing's cue, or for 5 s if the cue never comes (`bt_spawning_action.lua:194` to `:220`). The client counts the spawn as over from the teleport just before that landing (T33). A hit in between shows its stagger at once, while the host plays it only afterwards. In the tests every climb out ended this way and took the full 5 s, on enemies the test spawned on open ground: hits about 4 s after the teleport were followed by the host 0.6 to 1 s later, and an earlier hit would be undone after 1.5 s. Not known: how often a real horde's climb ends off the ground. **Possible fix:** a `jump_down_land` straight after the teleport keeps the state until the host's next animation. E4's "once it is over" would then mean after that landing.
 
 ## Watch in the next playtest
 
@@ -122,6 +124,7 @@ All ten are written, built and tested by script (2026-12-25, `VERSION` 18, stamp
 
 ## Closed
 
+- **T52. Enemies that reach a player keep walking or running in place** (Lance, 2026-12-25, watching the scripted tests of build 6.3's review): "when you're attacking regular enemies that spawn on the ground that then slot into a player, when they reach the player their running/walking animation keeps playing rather than standing still." Closed 2026-12-25: it is the test tool's doing, not the mod's or the game's. Those cases switch the enemies' attacks off (`T.force_attack("nothing")`), which leaves them only the follow behaviour, and that has no standing animation (`bt_clan_rat_follow_action.lua`). Shown by the run `2026-12-25-184820-pc63-walk`, the same on both copies: a clan rat and a marauder beside the client walked in place for all of 13 s with attacks off, and for at most 0.4 s of 6 to 12 s with their own choices, hit by the client or not.
 - **T3. Family E:** monsters and lords.
 - **T4. Family F:** disablers. Feasible with the same split, since the packmaster's hook and the assassin's pounce are both judged on the host against where it thinks the player is. It needs its own grill because the grab sequences are multi-step. Researched on 2026-11-17 with the other specials: see "Build 5 design" and "Game facts" → "Specials, for build 5".
 - **T6. Make the player's own attacks and pushes land on their screen (D24).** Built in step 2 for melee hits on trash (see "Step 2 notes"). As planned: an attack that kills or staggers an enemy mid-swing at you cancels the swing at once, and the enemy visibly staggers or dies on your screen without waiting a ping. Facts so far: the game only predicts kills on the client for projectiles (`GenericHealthExtension.apply_client_predicted_damage`, used only by `player_projectile_unit_extension.lua`), so melee needs its own prediction of damage and stagger. Family A enemies mid-swing can't resist a stagger, because their stagger immunity only applies while they are already heavily staggered (`stagger_modifier_function` in their breed files). Testers on 2026-11-10 noticed that "pushes and attacks are still delayed" once blocks and dodges became instant.

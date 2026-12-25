@@ -1,6 +1,6 @@
 # Client-authoritative enemy melee
 
-Current stage: 4 Review, build 6.3 (next; Opus, in a new session). The mod code is written and built (2026-12-25, `VERSION` 18, stamp `b6db6a9-dirty`, the hook check passes), and every planned test Claude can run has passed ("Build 6.3 test results"). Committed on 2026-12-25; review it from this commit. Test plan ("Build 6.3 test plan") approved by Lance on 2026-12-23 and committed in `b6db6a9`. The test tool's additions (N1 to N13) are in `local-test` `4f07bfd`, the test cases in `ba45a76` and `113c8ea`, with set-up fixes (B10, I1, I2, E3) and the head option in `bdd50cf`. Lance approved changes to A3 and B3 (2026-12-24), and that a stance change doesn't end a spawn (2026-12-25). After the review's fixes: Lance's play test (part H).
+Current stage: 4 Review, build 6.3 (`VERSION` 18), done on 2026-12-25 but for Lance's decisions and the commit of its fixes. Both findings are fixed, built (stamp `88bc3e3-dirty`) and tested by script ("Build 6.3 review"). Next: Lance's play test (part H) on the fixed build, then stage 5 Close. Test plan ("Build 6.3 test plan") approved by Lance on 2026-12-23 and committed in `b6db6a9`, its results in "Build 6.3 test results". The test tool's additions (N1 to N13) are in `local-test` `4f07bfd`, the test cases in `ba45a76`, `113c8ea` and `bdd50cf`; the review's two new cases come after that. Lance approved changes to A3 and B3 (2026-12-24), and that a stance change doesn't end a spawn (2026-12-25).
 
 ## Status
 
@@ -1338,6 +1338,7 @@ Ten open items in one build: four bugs a player can notice (T35, T36, T44, T30),
 - *Fix:* in a vortex, no stagger, and the hit only runs its on-stagger effects on the host, as for climbing. Falling or spawning, the client sends its stagger as now but shows nothing itself. The host's plays when the game gets to it, a ping late, as in the normal game.
 - *How the client knows:* a vortex from `vortex_loop` or `umbral_leap` until its landing is over; a fall from `falling_fwd` or `falling_bwd` until the first animation after `jump_down_land`; a spawn from the copy's appearance (`AiHuskBaseExtension.init` and `unfreeze`) and an animation within a second of it, until the teleport the host sends as the spawn ends (`rpc_teleport_unit_to`, `bt_spawning_action.lua:162`, `:205`), or the host's next animation for it. Without the second, an enemy whose teleport never came would show no stagger for the rest of its life.
 - *Changed on 2026-12-25, with Lance's OK:* a stance change (`to_combat`, `to_passive`) doesn't count as the next animation that ends a spawn. The host sent `to_combat` half a second into a climb out of the ground, and the client then showed a stagger the host hadn't started (E3).
+- *Changed on 2026-12-25 by the review, with Lance's OK:* a teleport from the host also ends a fall. A leap that was held (T30) plays a fall, and its pin sends a teleport but no landing, so the first stagger afterwards showed a ping late (D9).
 
 **6. Small changes**
 - **T29, both:** `pc_reaction_ack` gets a fifth value, `reason`, empty unless the host refused. The client logs it for grabs, pins, catches, staggers and downs.
@@ -1360,7 +1361,7 @@ Ten open items in one build: four bugs a player can notice (T35, T36, T44, T30),
 - *T36:* the order on the host is the damage's push, then the catapult, which books its damage and so its push once more when the hit wasn't blocked (`bt_storm_vermin_attack_action.lua:539`), then the action's own push.
 - *T44:* call `with_stand_ins` after `expire_timers`, with `is_climbing` from `climbing(unit)`. For arrows (`already_recorded`), add only the difference with `apply_client_predicted_damage`, within the game's limit per hit.
 - *T35:* the messages are held in the `network_send` wrapper in `Shared.lua`. Hellos and the version messages are never held. What is still held when a mission ends is dropped.
-- *T33:* a stagger sent for a falling or spawning enemy leaves the stand-in blackboard as it was. The host refuses one that hasn't started after 1 s (`FORCE_WAIT`), so "never entered" in its stats is expected there.
+- *T33:* a stagger sent for a falling or spawning enemy leaves the stand-in blackboard as it was. *Changed on 2026-12-25 by the review, with Lance's OK:* it counts there from then on, as the host's `blackboard.stagger` does, or the next hit's damage bonus and stagger strength come out too low on the client (E8). The host refuses one that hasn't started after 1 s (`FORCE_WAIT`), so "never entered" in its stats is expected there.
 - *Log lines:* the scenarios read the mod's log lines, so the present ones keep their wording and anything new goes at the end of the line.
 
 **How it is made and tested** (the workspace's stages, re-read 2026-12-23)
@@ -1461,7 +1462,7 @@ These numbers are for the elf's starter weapons on Normal. They belong to the te
 | # | Step | Tries | Expected | Needs |
 |---|---|---|---|---|
 | E1 | Hit an enemy in a vortex | 10 | No stagger on either copy, same damage on both | N9 |
-| E2 | Hit a falling enemy | 10 | The client shows nothing of its own. If the host plays a stagger, it shows once, late | N9 |
+| E2 | Hit a falling enemy. *Lance, 2026-12-25: it "may not be necessary since that doesn't seem to represent gameplay a player would often run into": a falling enemy is usually in an airborne or stagger animation, where this one stands idle and drops. Its results stand, and it isn't run again; nor is E4's part after a fall.* | 10 | The client shows nothing of its own. If the host plays a stagger, it shows once, late | N9 |
 | E3 | Hit an enemy climbing out of the ground, at least 3 of them on a reused enemy | 10 | As E2 | N9 |
 | E4 | Hit again once each of these is over | 5 each | It staggers at once, and the host follows | N9 |
 | E5 | The message that ends a spawn never arrives | 3 | After the host's next animation, hits stagger at once again | N9 |
@@ -1601,6 +1602,35 @@ Recorded beside the plan above, which is unchanged but for the approved notes in
 - *How tries are read:* a critical hit doesn't count (as the plan says), an arrow's two damage records are added, D2 reads only the leap that was bumped, and A's cases time the bot's leaving from the try before.
 
 **Found while testing** (in [the open items](../Open_Items.md)): T46 to T49, and T50, a hit in a stagger's last ping, where the client counts the bonus and the host no longer does (about 1 in 5 of the one-step swings on Normal).
+
+## Build 6.3 review (stage 4, 2026-12-25)
+
+`/code-review high` on `b6db6a9..88bc3e3`, inline, with the review check. Lance approved both fixes and the test runs the same day.
+
+**Fixed, both in `Reactions.lua`:**
+- After a held leap (T30) that still pinned, the first stagger of the gutter runner showed a ping late on clients: the held leap's fall animation left it "falling" there. A teleport from the host now ends a fall.
+- A stagger that waits for a fall or a spawn to end didn't count for the client's next hit, so that hit's damage bonus and stagger strength came out too low. The stand-in now counts it (`count_waiting`).
+
+**New cases, one for each fix** (additions; no planned case changed):
+
+| # | Case | Expected | Before the fix | After it |
+|---|---|---|---|---|
+| D9 | A hit staggers the gutter runner of a held leap that pinned. The pinned client's own blast stands in for a teammate's hit | It shows within 0.1 s | 0 of 3, 0.27 s late | 3 of 3, at once |
+| E8 | Two hits on a clan rat while it climbs out of the ground, then one once all is over | The same damage on both copies each time | 0 of 5, second hit 4.0 on the client and 4.75 on the host | 5 of 5 |
+
+**Review check**
+1. *Brief and tests against the test-plan commit:* only A3 and B3 changed, both approved by Lance on 2026-12-24. No existing test was removed or weakened.
+2. *Planned against tested:* every planned test has a case and a result. Part H is Lance's.
+3. *Broken on purpose,* in two temporary builds, undone by hand afterwards:
+   - *The damage's push (T36) and the stagger bonus (T44) off:* C4, C5, C9, I1's second swing, I3 and I4 fail, and I1's first swing still passes, as it should. B10 gives no verdict: its rule for a warlord who walks into the hero threw both tries out, although each one's log shows the two late 10 m/s pushes. A thrown-out try never counts as a pass, but B10 says SHORT where it should say FAIL. Neither of its two runs on 2026-12-25 with the finished code has a late 10 m/s push, thrown-out tries included.
+   - *Vortex, fall and spawn never over, the order of an enemy's behaviour tree ignored, a bumped leap held for nobody and then pinning, and messages held for a minute and over the end of a mission:* D1, D3, E4 (all three), E5, A5, A6, E6 (the one swing in six that hit while it rose) and E8 fail, and E1 to E3 and E7 still pass, as they should.
+   - *D2 and D6 passed all the same, so both are weaker than planned.* The host really pinned the player. D2 ("no pin on either") only reads the leap's answer, never who is held. D6 ("no wait") allows two frames, and this break pinned within them. On the finished build both hold by the host's own line for each leap: D2's five bumped leaps ended with `reason=failed` and `pinned=false` (the pins seen in that case came from the next leap, a second later), and every leap of D6 has `held_after_bump=false`.
+   - *Run again on the fixed build:* every case above passes, with parts I1, I3 and I4 on Legend and Cataclysm 3, `pc_heavy` 4 of 4, and no errors. Two ran out of tries before their full count, with every hit right: C4 aimed at the head (3 of 5) and E2 (9 of 10).
+   - *E4 after a vortex:* 4 of 5, twice. Both bad tries hit 4.73 and 4.76 s after the landing began, while the enemy was still landing on the client's screen; it is over about 4.8 s after. All 8 later hits staggered at once. The case waits too short a time before its second hit.
+   - *The play test's menu* (`pc_play.py prove`): 19 of 20. "H1 Pushes: Chaos warrior, quick sweep" never attacked: the game's own rule allows that attack only within 2.25 m (`chaos_warrior_push_attack`).
+4. *Proposed for the test tool, for Lance:* D2 and D6 also read who is held; B10 throws a try out only for pushes slower than the swing's own 10 m/s; E4 waits a second longer after a vortex; the menu's quick sweep uses `T.force_anyway`, as B6B does.
+
+**Found while testing, not fixed:** T51, a stagger right after a climb out of the ground that ends in a landing.
 
 ## Game facts the design rests on
 

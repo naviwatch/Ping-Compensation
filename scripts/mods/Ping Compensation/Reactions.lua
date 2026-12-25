@@ -767,8 +767,8 @@ end
 
 -- T33: keeps track of the states above from the host's animations. A vortex lasts until its landing is over (the
 -- landing's animation, then its end cue or the next animation; an umbral leap's "idle"), a fall until the first
--- animation after its landing, a spawn until the host's next animation for it, a change of stance aside, or its
--- teleport (reactions.teleported).
+-- animation after its landing or a teleport, a spawn until the host's next animation for it, a change of stance aside,
+-- or its teleport (reactions.teleported).
 local function note_state(unit, go_id, anim)
 	local state = states[unit]
 
@@ -860,12 +860,14 @@ function reactions.appeared(unit)
 	states[unit] = { kind = "new", t = pc.now() }
 end
 
--- The host teleported an enemy, as it does when a spawn ends (bt_spawning_action.lua:162 and :205).
+-- The host teleported an enemy, as it does when a spawn ends (bt_spawning_action.lua:162 and :205) and when a gutter
+-- runner pins somebody (bt_target_pounced_action.lua:66). A leap the host held after a bump (T30) plays a fall first, and
+-- the pin sends no landing after it, so the teleport ends that fall. BTFallAction itself never teleports.
 function reactions.teleported(go_id)
 	local unit = Managers.state.unit_storage:unit(go_id)
 	local state = unit and states[unit]
 
-	if state and (state.kind == "new" or state.kind == "spawn") then
+	if state and (state.kind == "new" or state.kind == "spawn" or state.kind == "fall") then
 		states[unit] = nil
 	end
 end
@@ -1048,6 +1050,55 @@ local function stagger_over(fake)
 	fake.stagger_type = nil
 	fake.staggering_id = nil
 	fake.stagger_idle_due = nil
+	fake.waiting = nil
+	fake.waiting_type = nil
+end
+
+-- T33: a stagger this screen sent for a falling or spawning enemy, which the host plays only once that is over. The
+-- host's blackboard counts it from the moment it arrives (AiUtils.stagger, ai_utils.lua:1136), and the damage's bonus
+-- and the next stagger's strength read that count, so the stand-in counts it too. Its type is kept apart from
+-- stagger_type, which says that the enemy is staggered now. fake.waiting: stagger id -> what it added.
+local function count_waiting(fake, id, stagger_type, stagger_value)
+	fake.waiting = fake.waiting or {}
+	fake.waiting[id] = stagger_value
+	fake.waiting_type = stagger_type
+	fake.stagger = (fake.stagger or 0) + stagger_value
+end
+
+-- The host's refusals of a waiting stagger after which its blackboard still counts it: only the client's animation is
+-- lost. The host stops watching for one after FORCE_WAIT (HostReactions.lua), but the spawn and the fall keep it.
+local STILL_COUNTED = {
+	["another stagger overtook it"] = true,
+	["never entered: falling"] = true,
+	["never entered: spawn"] = true,
+	["replaced by a newer stagger"] = true,
+	["the host's enemy played its own animation"] = true,
+}
+
+-- The host refused a stagger this screen never showed: if it was waiting, it no longer counts.
+local function waiting_refused(id, reason)
+	if STILL_COUNTED[reason] then
+		return
+	end
+
+	for _, fake in pairs(fakes) do
+		local value = fake.waiting and fake.waiting[id]
+
+		if value then
+			fake.waiting[id] = nil
+
+			if next(fake.waiting) == nil then
+				fake.waiting = nil
+				fake.waiting_type = nil
+			end
+
+			local left = (fake.stagger or 0) - value
+
+			fake.stagger = left > 0 and left or nil
+
+			return
+		end
+	end
 end
 
 -- The host raises and lowers the shield itself (a recoil's enter and every recoil's and stagger's leave,
@@ -1160,6 +1211,12 @@ local function track_host_animation(unit, anim)
 	local breed = fake and fake.breed or covered_breed(unit)
 	local stagger_type = breed and stagger_type_of(breed, anim)
 	local shooting = breed and shooting_of(breed)
+	local state_kind = STATE_ANIMS[anim]
+
+	-- A vortex throws a waiting stagger away on the host too (bt_in_vortex_action.lua:24).
+	if fake and fake.waiting and (state_kind == "vortex" or state_kind == "umbral") then
+		stagger_over(fake)
+	end
 
 	if fake and not stagger_type then
 		if fake.stagger_type and fake.stagger_idle_due then
@@ -1238,7 +1295,8 @@ local function track_host_animation(unit, anim)
 		return
 	end
 
-	-- Someone else's stagger, seen as the host plays it. Its strength isn't sent, so it counts as one.
+	-- Someone else's stagger, seen as the host plays it. Its strength isn't sent, so it counts as one. If staggers of
+	-- this screen's were waiting (count_waiting), this is them, and they count already.
 	local t = pc.now()
 	local action = stagger_action(breed)
 	local health = ScriptUnit.has_extension(unit, "health_system")
@@ -1246,7 +1304,14 @@ local function track_host_animation(unit, anim)
 	fake = fake_for(unit, breed)
 	attack_staggered(fake)
 	sync_shield(unit, fake)
-	fake.stagger = (fake.stagger or 0) + 1
+
+	if fake.waiting then
+		fake.waiting = nil
+		fake.waiting_type = nil
+	else
+		fake.stagger = (fake.stagger or 0) + 1
+	end
+
 	leave_recoil(fake, unit, t)
 	fake.stagger_type = stagger_type
 	fake.stagger_anim_done = false
@@ -1688,7 +1753,7 @@ local function work_out_stagger(unit, breed, fake, attacker, damage_profile, tar
 	-- procs all the same (damage_utils.lua:3639), so they still go to the host, which runs them (stagger, D57 review).
 	local refused = nil
 
-	if not always_stagger and not is_push and fake.stagger and fake.stagger_type == stagger_types.explosion and stagger_type ~= stagger_types.explosion then
+	if not always_stagger and not is_push and fake.stagger and (fake.stagger_type or fake.waiting_type) == stagger_types.explosion and stagger_type ~= stagger_types.explosion then
 		refused = "already blown back"
 	elseif breed.boss_staggers and stagger_type < stagger_types.explosion then
 		refused = "boss"
@@ -1939,7 +2004,8 @@ local function stagger(unit, breed, attacker, damage_profile, profile_name, targ
 	end
 
 	-- T33: falling or spawning, the host plays the stagger only once that is over. This screen sends it as usual but
-	-- shows nothing of its own, and leaves the stand-in as it was: the host's stagger counts when it plays.
+	-- shows nothing of its own, and works out its animation on a copy of the stand-in. On the stand-in itself it only
+	-- counts as a stagger that waits (count_waiting).
 	local waits = stagger_waits(unit, breed)
 	local anim, idle_event, rotation, variable_scale = enter_stagger(unit, breed, waits and copy_fake(fake) or fake, attacker, stagger_type, duration, length, stagger_value, direction, anim_scale, always_stagger, is_push, t)
 
@@ -1988,6 +2054,7 @@ local function stagger(unit, breed, attacker, damage_profile, profile_name, targ
 	end
 
 	if waits then
+		count_waiting(fake, id, stagger_type, stagger_value)
 		pc.count("client_stagger_waits_" .. waits)
 		pc.log("client stagger=%d enemy=%s type=%d duration=%.2f length=%.2f anim=%s push=%s accumulated=%.2f, not shown here: the host plays it after the %s", id, breed.name, stagger_type, duration, length, anim, tostring(is_push), fake.stagger or 0, waits)
 
@@ -2793,6 +2860,10 @@ mod:network_register("pc_reaction_ack", function (sender, version, kind, id, res
 		-- A stagger this screen never showed (T33) or has already ended: the refusal is still logged (T29).
 		if result ~= "applied" then
 			pc.log("client %s=%s refused by the host: reason=%s", tostring(kind), tostring(id), tostring(reason))
+
+			if kind == "stagger" then
+				waiting_refused(id, reason)
+			end
 		end
 
 		return
@@ -2986,8 +3057,8 @@ mod:hook_safe("WeaponSystem", "rpc_ai_weapon_shoot_end", function (self, channel
 	end
 end)
 
--- T33: a new copy of an enemy, or one used again, and the teleport that ends its spawn (reactions.appeared and
--- reactions.teleported). Husk extensions exist only on clients.
+-- T33: a new copy of an enemy, or one used again, and the teleport that ends its spawn or a pinning gutter runner's
+-- fall (reactions.appeared and reactions.teleported). Husk extensions exist only on clients.
 mod:hook_safe("AiHuskBaseExtension", "init", function (self, extension_init_context, unit, extension_init_data)
 	if not pc.broken and not pc.is_server() then
 		pc.guard("client enemy appeared", reactions.appeared, unit)
