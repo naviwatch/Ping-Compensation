@@ -1,6 +1,6 @@
 # Client-authoritative enemy melee
 
-Current stage: T41 (line of sight, built and tested by script 2026-12-26, see "T41: line of sight"), then T45, its test plan first. Before that: 5 Close, build 6.3 (`VERSION` 18), 2026-12-26. Lance's play test (part H) passed on the reviewed build `f244336` ("Build 6.3 play test"), and build 6.3's open items are closed. The review's two fixes are committed in `f244336` ("Build 6.3 review"). Test plan ("Build 6.3 test plan") approved by Lance on 2026-12-23 and committed in `b6db6a9`, its results in "Build 6.3 test results". The test tool's additions (N1 to N13) are in `local-test` `4f07bfd`, the test cases in `ba45a76`, `113c8ea` and `bdd50cf`, and the review's cases and set-up changes in `d2f4443`. Lance approved changes to A3 and B3 (2026-12-24), and that a stance change doesn't end a spawn (2026-12-25).
+Current stage: 2 Test plan, T45 (script tests of what builds 4 to 6.2 still have open): approved by Lance on 2026-12-26 ("T45 test plan"), nothing run yet. Next: 3 Implementation of its batch 1 (A to E), the test tool first. Before that: T41 (line of sight, built and tested by script 2026-12-26, committed in `d35b468`, see "T41: line of sight"), and 5 Close, build 6.3 (`VERSION` 18), 2026-12-26. Lance's play test (part H) passed on the reviewed build `f244336` ("Build 6.3 play test"), and build 6.3's open items are closed. The review's two fixes are committed in `f244336` ("Build 6.3 review"). Test plan ("Build 6.3 test plan") approved by Lance on 2026-12-23 and committed in `b6db6a9`, its results in "Build 6.3 test results". The test tool's additions (N1 to N13) are in `local-test` `4f07bfd`, the test cases in `ba45a76`, `113c8ea` and `bdd50cf`, and the review's cases and set-up changes in `d2f4443`. Lance approved changes to A3 and B3 (2026-12-24), and that a stance change doesn't end a spawn (2026-12-25).
 
 ## Status
 
@@ -1666,6 +1666,246 @@ Tested by `local-test/scenarios/pc_sight.py` (one client at about 230 ms, a clan
 | H2 the same in sight | damage | 3 of 3 | 3 of 3 |
 
 Also: the hook check found 0 differences (118 inline hooks), the rat ogre's jump slam still judged as before (3 attempts), and no script or mod errors in any of these runs. Only clan rats were tried; the other breeds take the same path.
+
+## T45 test plan (planned; approved by Lance on 2026-12-26, nothing run yet)
+
+What each test must show, written before any test code. T45 checks what builds 4 to 6.2 built and nobody has seen working, on the build with T41 (`d35b468`). The expected results come from the decisions named in each heading, and where a decision says "as in the normal game", from the game's own rules and data (6.14.1). Results are recorded beside this plan, never over it, and a planned test or its expected result changes only when Lance says so.
+
+**Lance's decisions (2026-12-26: "Approve the plan with all three proposals")**
+1. *Three batches.* Batch 1 is what every mission has (A to E), batch 2 enemy data, Deathwish and three copies (F, G), batch 3 the bosses (H to L), each in a session of its own. The random run (M) and the older scenarios close all three.
+2. *More line-of-sight tests (D).* In. It is small, and only clan rats have been tried.
+3. *Lance's demonstrations.* One sitting of about 20 minutes at the start of batches 1 and 3, for the moments listed below.
+
+**Lance's demonstrations.** Lance, 2026-12-26: "we could try something new and you could briefly put me in that scenario and I perform the action itself, and you record/take note of how I did it and adjust your script/test accordingly". Lance plays the client in the play window, at about 230 ms, until three tries went well. The tool records the keys, the movement and the look direction, timed from the enemy's own cue, with the distance to it (N14). The script then does the same from the same cue. A recording shows how a moment is played, never what the right result is: that stays as written here.
+
+| Batch | Moments to play |
+|---|---|
+| 1 | Push a gutter runner out of the air. Kill one in the air. Stop a packmaster just before its hook lands. Strafe a ratling gunner. Walk out of a vortex's pull |
+| 3 | Side-step a bestigor's charge. Dodge the thrown axe. Dodge a plague wave. Get out of the warlord's spin and lunge. Walk between the sorcerer's rings |
+
+If a script can't play another moment after two honest attempts, Lance is asked to show that one too.
+
+**Set-up and terms**
+- *Set-up:* a host and one client, `T.lag(0.075)` on both (about 230 ms ping), 60 fps, on Normal unless said, without bots. The client plays the Handmaiden with sword and shortbow, or with spear and shield where a row says shield. The host's hero is a career that takes the same damage, checked once with a clan rat's hit.
+- *At once:* in the frame of the hit or the next one. *Late:* 0.15 s or more after it.
+- *Hit:* the client judges it and shows it at once, and the host books it exactly once. The host's own test never adds one. The same health is lost on both copies, and the same as in the control, ±0.5.
+- *Miss:* the client judges it a miss and nothing is booked, whatever the host's own view would have said.
+- *Host follows:* the host applies the same stagger or kill without refusing it, and the enemy's health matches on both copies 2 s later.
+- *Control:* the same step on the host's own hero, which is the unmodified game, 3 times, unless a row gives a fixed number.
+- *Push speeds:* right after the hit, ±5 %, with the player standing still. No second push from the host.
+- *Tries:* real attempts. One that doesn't count (the enemy never attacked, the script missed its moment) is repeated, up to twice the planned number. Too few real attempts is not a pass.
+- *Always:* no `[PingComp] ERROR`, script error or crash, and no `host damage alone` line for the attack under test.
+- *How it is checked:* the mod's log lines on both copies, matched by number, and the tool's own measurements.
+- *For T50:* the damage the player's screen estimated is written down beside what the host booked. A difference there is already T50 and doesn't fail a test here.
+- *Needs:* what the test tool can't do yet (N14 on, listed below). "–" means nothing is missing.
+
+### Batch 1: what every mission has
+
+**A. Elites (build 4: D5, D12, D13, D22, D26, D28, D40, D50).** The bestigor, the standard bearer and the shielded stormvermin. *Catches:* an attack of theirs the mod never announces or books twice, and own hits whose stagger the client works out differently from the host (shield, armour, the standard's healing).
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| A1 | Stand still for each one's sweep and overhead | 3 each | Hit. Health lost: 15 for each sweep and for the shielded stormvermin's overhead, 30 for the bestigor's and the standard bearer's overhead | N15 |
+| A2 | Leave in time: sideways from the overhead, back out of reach of the sweep and the shove | 3 each | Miss | N15 |
+| A3 | Block the sweep and the overhead with the sword | 3 each | No health lost, the same guard spent on both copies as in the control. The enemy recoils at once, and the host follows | N15 |
+| A4 | Take each one's shove, once standing and once blocking | 3 each | Pushed both times, since a shove can't be blocked, at the control's speed, all at once. No health lost | N15 |
+| A5 | The shielded stormvermin's frenzy: stand, block, step back | 5 each | Each step is a hit, a block or a miss by itself. The pauses between steps are at most 0.5 s longer than in the control (D15) | N15 |
+| A6 | Own light hits, heavy hits and pushes on each of the three, and on an ungor and a gor | 10 per enemy | Stagger or death at once, and the host follows. With nobody else hitting that enemy, the `host check` line names the same stagger every time | – |
+| A7 | Hit the shielded stormvermin's shield from the front until it breaks, then go on | 5 | As A6, before and after the break | – |
+| A8 | Heavy hit on each of the three as its overhead winds up | 3 each | The hit staggers it at once and cuts the attack: nothing booked | N15, N16 |
+| A9 | Hit a standard bearer while it plants its standard in the way that can't be staggered | 5 | No stagger on either copy. The same damage on both | N15 |
+| A10 | Kill enemies beside a planted standard, which heals them | 5 | Dead at once, and dead on the host. None comes back | N15 |
+
+**B. Specials stopped in time (build 5: D22, D23, D26, D28, D52, D53).** *Catches:* a hold that still lands after the player stopped it, the main risk of deciding on two machines, and staggers shown where the game ignores them.
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| B1 | Push, then heavy-hit, a packmaster after its hook's wind-up began | 5 each | It staggers at once. No hold on either copy, nothing booked | N16 |
+| B2 | Push a gutter runner out of the air | 5 | It staggers at once. No pin on either copy | N14, N16 |
+| B3 | Kill a gutter runner in the air | 5 | Dead at once and on the host. No pin | N14, N16 |
+| B4 | Heavy-hit a leech in its wind-up, then while its beam is on the way | 3 each | It staggers at once. No hold on either copy | N16 |
+| B5 | Kill each of the three 0.1 to 0.2 s before its hold lands on the client | 3 each | No hold shown, and the kill counts on the host | N14, N16 |
+| B6 | Light, heavy and push on a globadier on its suicide run | 3 each | No stagger on either copy: only explosions stagger it then. The same damage on both | N16 |
+| B7 | A bomb on it during the run | 3 | It staggers at once, and the host follows | N16 |
+| B8 | A bomb on it once its detonation has begun | 5 | Dead at once on the player's screen, then on the host. Its gas appears where the host had it, within 0.5 m on both copies | N16 |
+| B9 | Light hits on a ratling gunner aiming and firing, a warpfire thrower turning and firing, a packmaster dragging the host's hero and a gutter runner pinning them | 5 each | No stagger on either copy, as in the normal game | N16 |
+
+**C. Shots, jets, gas and vortices (build 5.1: D2, D5, D53, D55, D58, D59).** *Catches:* bullets, arrows or damage ticks that count twice, count for the host's view, or get lost. C13 and C14 run on Legend, because on Normal the gas does no damage on impact and the test couldn't see it. The tool heals the player between ticks there, so they don't go down.
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| C1 | Ratling gunner: stand in the open for a whole stream | 5 streams | Every bullet that hits here is shown and booked once, none from the host's own stream. On the client's screen the gun points at the player | N17 |
+| C2 | Step behind a wall during the stream | 3 | No hit once the player is out of its sight | N17 |
+| C3 | Strafe through a whole stream | 5, control 5 | The share of bullets that hit is within a quarter of the control's share: ping must not make it easier to outrun | N14, N17 |
+| C4 | Face it with a raised shield, then with a raised sword | 3 each | Shield: no health lost, guard spent as in the control. Sword: it stops no bullets, as in the control | N17 |
+| C5 | Kill the gunner during the stream | 3 | The stream ends at once on the client. No bullet fired after that is booked | N17 |
+| C6 | Ungor archer: stand, dodge, raise a shield | 10, 5, 5 | Each arrow is a hit, a miss or a block here, and is booked once or not at all. None vanishes before it is judged | N17 |
+| C7 | Four archers shooting at once | 5 volleys | As C6, for every arrow | N17 |
+| C8 | Warpfire jet: stand 8 m away | 5 | On fire at once. Each burning pushes once, all at once, and ticks once, booked once. The damage of a tick is the control's, and they come as often as there, ±20 %. None is the host's own | N18 |
+| C9 | Step out of the jet's line before it fires | 3 | Miss: no fire on either copy | N18 |
+| C10 | Raise a shield against the jet as the Grail Knight, then as the Handmaiden | 3 each | The Grail Knight isn't set on fire, the Handmaiden is, as in the controls: only the Knight's perk blocks it | N18, N19 |
+| C11 | Warpfire's ground fire: step in for 3 s, out for 3 s, in again | 5 | Burning starts and stops with the steps on the client. A tick every 0.75 s, ±0.1 s, while inside, each booked once at the control's damage. None outside, and none of the host's own | N18 |
+| C12 | A globe of gas on Normal: walk in after it lands, stay for 3 ticks, leave | 3 | A tick a second while inside, 4 health each, none outside | N18 |
+| C13 | The same on Legend, standing where it lands, for its whole life | 5 | 10 on impact, then 15 a second. The last tick is no later than 8 s after the impact, ±0.1 s | N18 |
+| C14 | The gas of a globadier that blew itself up, on Legend | 3 | 40 on impact, then 10 a second for 3 s | N18 |
+| C15 | Blightstormer's vortex: stand in its way | 5 | Caught at once, confirmed by the host and never undone. The host throws the player out, and it doesn't catch them again for 5 s | N18 |
+| C16 | Walk away from its outer part | 3 | Pulled, not caught, on both copies | N14, N18 |
+
+**D. More line of sight (T41's decision).** *Catches:* a breed or a kind of cover where the client's test and the game's differ. In the review, T41's change in `Client.lua` is read too.
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| D1 | A marauder, a gor, a stormvermin's single swing and an ungor archer up close: step behind the wall as the swing starts | 3 each | Miss, "no line of sight", no health lost | – |
+| D2 | The same step to a spot in sight | 3 each | Hit | – |
+| D3 | Clan rat with other cover: a thin post, a low fence, a closed door, a ledge above it, another enemy in between | 3 each | The same answer the unmodified game gives the host's hero at the same two spots | N20 |
+
+**E. Enemies that walk backwards (T53).** *Catches:* the mod's turning of an enemy making it walk where the game wouldn't. It also tells whether the test tool causes it.
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| E1 | A Chaos warrior stands in front of a still client for 60 s after its attack. Four ways: with the mod and without it, each with the tool's one-attack hold and without it | 3 each | With the mod, the share of the time it plays a walk while moving slower than 0.2 m/s is the same as without it, ±10 points, on both copies | N21, N22 |
+| E2 | The same for a stormvermin and a marauder, without the hold | 2 each, with and without the mod | As E1 | N21, N22 |
+
+If it happens only with the hold, T53 is the tool's doing and closes. If it happens without the mod too, it is the game's.
+
+### Batch 2: enemy data, Deathwish and three copies
+
+**F. Enemy data that differs (build 6.2: D34, D72, D73; T48).** *Catches:* a client that decides with the wrong numbers, or one difference that switches off everything. "Cata 3 & Deathwish" is installed on this PC. It has never run in a test copy, so N23 comes first. If it won't load, F4 to F8 stop there and Lance is told.
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| F1 | Only the host changes the clan rat's damage and the stormvermin's stagger resistance | 3 missions | Copied within 2 s of the client's first hello. Then 10 of 10 own hits are decided on the client, and the `host check` agrees. After the mission the client has exactly its own values back | – |
+| F2 | The host's marauder has an action the client's lacks, which can't be copied | 3 missions | Own hits on marauders show nothing early and follow the host. Marauders' attacks are still judged on the client. Clan rats stay as in F1. One chat line on each side | N24 |
+| F3 | A shared table differs in a way that can't be copied | 2 missions | All own hits follow the host, attacks are still judged on the client, one chat line on each side | N24 |
+| F4 | Deathwish on both copies, Legend: light and heavy hits on a marauder, a stormvermin and a Chaos warrior | 10 each, 10 each without it | The stagger resistances are Deathwish's on both copies (28, 35 and 45), the same stagger on both for every hit, and fewer or weaker staggers than without it | N23 |
+| F5 | Deathwish on Cataclysm 3: a light swing at a marauder's body, not staggered, then one stagger step | 3 each | The same number on both copies, ±0.02. The second is 1.2 times the first, since Deathwish lowers the game's 0.5 to 0.2 | N23 |
+| F6 | Deathwish on Legend: stand in a globe of gas | 3 | 15 on impact, 22.5 a tick, on both copies | N18, N23 |
+| F7 | Deathwish on the host only, the mod missing on the client | 3 missions | F1's copying, then F4's and F5's results | N23 |
+| F8 | Switch it off for the next mission | 2 | The game's own values on both copies | N23 |
+
+**G. Three copies of the game (D5, D26, D28, D50, D54, D55, D59, D61, D71).** A host and two clients, both at about 230 ms. *Catches:* results booked for the wrong player, and two clients' decisions about one enemy that leave the copies apart. One client can't show either.
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| G1 | Both hit the same Chaos warrior, in turns, then together, until it dies | 10 enemies | Each player's own stagger shows at once on their screen. 2 s after the last hit its health is the same on all three copies, and it stands within 0.5 m of the same spot. It dies once | N25 |
+| G2 | Both land the killing hit within 0.1 s | 10 | Dead on all three copies, and one kill counted | N25 |
+| G3 | A gutter runner leaps at two players side by side | 5 | Exactly one is pinned on all three copies. If the other's screen showed a pin, it is undone about one ping later, and they can move | N25 |
+| G4 | An elite's sweep at two players: one stands, one steps back | 5 | A hit for the first and a miss for the second, each booked for the right player | N25 |
+| G5 | A second player stands in the warpfire jet's line, behind its target | 3 | Both are set on fire, each by their own screen | N18, N25 |
+| G6 | Two players in a plague wave's path | 3 | Both are hit. Each gets the push of its burning once, and the copies from the other machines are dropped | N18, N25 |
+| G7 | The second client doesn't run the mod | 5 attacks and 5 own hits | That player's fights are the unmodified game, decided by the host. The modded client's are as in A | N21, N25 |
+| G8 | The second client leaves during a fight | 3 | The other client's fight goes on: every hit booked, no error | N25 |
+
+### Batch 3: the bosses
+
+**H. The bestigor's charge and the thrown axe (build 6: D61, D62, D65, D68).** Its hit and its block with a sword passed in build 6.3 (B5). *Catches:* a charge or axe judged from the host's view, or a throw that plays twice.
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| H1 | Side-step the charge | 5 | No damage and no knock-down, even when the host's copy plays the impact. Passed between 0.5 and 1.25 m, the player is pushed aside once, at 8.0 m/s; further away, nothing. Closer than 0.5 m the game counts it as a hit, so that try doesn't count | N14 |
+| H2 | Block the charge with a shield | 3 | No damage and no knock-down. One push at 12.0 m/s (8, times the game's 1.5 for a block) | N15 |
+| H3 | A second player stands beside the charge's path (three copies) | 3 | Pushed aside once at 8.0 m/s, at once, no damage | N25 |
+| H4 | The champion's axe: stand still | 5 | Hit: thrown at once, and only once | N15 |
+| H5 | Dodge the axe | 5 | Miss | N14 |
+| H6 | Block the axe | 3 | Thrown at once, no damage | N15 |
+
+**I. The lords' attacks (build 6: D5, D61, D62, D64).** Each attack once standing and once blocking with the sword, 3 tries each. Where the table has a speed, the push is all at once and at that speed. *Catches:* a lord's attack that is never announced, is judged with the wrong shape, or pushes late.
+
+| # | Lord | Attack: push when hit / when blocked, in m/s | Needs |
+|---|---|---|---|
+| I1 | Stormvermin warlord, halberd | Cleave 10 / tested (B9). Left sweep 12 / 10. Right sweep 14 / 12. Spin 20 / 15. Running attack 16 / 12. Lunge 18 / 14 | N15 |
+| I2 | The same, his defensive spin and his twin blades | Defensive spin 20 / 15. Second double swing tested (B10) / 6. Cleave 10 / 8. Lunge 12 / 12 | N15 |
+| I3 | Stormvermin champion | Cleave 10 / 8. Sweeps 8 / 6. Spin 20 / 15. Lunge 12 / 8. Running attack 12 / 12. Shatter: thrown, as the control | N15 |
+| I4 | Exalted champion, War Camp | Sweep tested (B8) / 7.5. Ground slam 20 / 15. Cleave, launch and kick: thrown, as the control. Charge: as the control | N15 |
+| I5 | The other lords' melee attacks: the Norscan champion, Deathrattler, the grey seer, Burblespue, the Drachenfels sorcerer and the troll chief | Deathrattler's ground slam 20 / 15, the rest as the control. One try each, for those that have a melee attack | N15 |
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| I6 | Damage in I1 to I5 | all | Hit: as the control. Blocked: none, but where the game's data gives the attack a damage through a block (5 for the Stormvermin champion's lunge and shatter), exactly that | N15 |
+| I7 | Get out of the warlord's spin, his lunge and the champion's shatter | 3 each | Miss | N14, N15 |
+| I8 | Hit a lord with a heavy attack and with a bomb, then kill him | 5 hits, 2 kills | The client shows no stagger or death of its own: both come from the host (D64) | N15 |
+
+**J. Shields against monsters (build 6 and 6.1: D12, D55).** The slam and the minotaur's charge passed in build 6.3 (B11, B12). *Catches:* a shield block that counts as a sword's, or not at all.
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| J1 | Block with the shield: the rat ogre's sweeps and jump slam, the minotaur's headbutt and combo, the Chaos spawn's combo, the troll's cleave and sweep, the stormfiend's shove | 3 each | Health lost, guard spent and push speed as in the control. One push, all at once | N15 |
+| J2 | Face the stormfiend's beam and the troll's vomit with the shield raised | 3 each | As the control, on fire or covered in bile exactly when the host's hero would be | N18 |
+
+**K. Bosses' areas and blasts (build 6.1: D58, D62, D66, D70, D71; T25).** *Catches:* an area drawn in the wrong place on the client, ticks counted twice, and pushes that arrive again from another machine.
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| K1 | A troll's bile pool, a stormfiend's fire wall and an oil barrel's fire: step in for 3 s, out for 3 s, in again | 3 each | The area lies in the same place on both copies, within 0.1 m. Effects start and stop with the steps on the client. Damage and the time between ticks as in the control, each tick booked once | N18 |
+| K2 | Stand in Burblespue's plague wave, then in the grey seer's | 5 each | Hit at once. The burning's own push comes once (6 and 15 m/s in the data), and nothing pushes the player again after the wave has passed. Ticks every 0.65 s, ±0.1 s, each booked once at the control's damage | N18 |
+| K3 | Dodge each wave | 3 each | Miss | N14 |
+| K4 | Stand in the troll's vomit | 3 | As K2, with one push of 6 m/s. In K2 and K4 the push isn't compared with the control: the game pushes once for every player's machine, the mod only once (D71) | N18 |
+| K5 | Deathrattler's gun: stand, strafe, raise a shield | 3 each | As C1, C3 and C4 | N15, N17 |
+| K6 | The spray of his rage intro | 2 | Each bullet that hits is booked once. Neither copy falls below 30 fps | N15, N17 |
+| K7 | Enemy blasts, inside and outside their radius: a dying warpfire thrower, the lords' missiles, the grey seer's lightning, the troll chief's rage | 3 each | Inside: damage, push and throw at once, booked once, as in the control. Outside: nothing. One known difference: a blast's lasting debuff comes a ping late (T27) | N15 |
+| K8 | The Drachenfels sorcerer's rings: stand in the ring that goes off, then in one that doesn't | 5 each | In it: damage and throw at once, once per ring. Outside it: nothing | N14, N15 |
+| K9 | Her death explosion: stand 3 m away, block it, stand 12 m away | 2 each | Thrown, and pushed at 10 m/s, or 7 m/s when blocked. No damage. At 12 m nothing | N15 |
+
+**L. Grudge marks and the stuck champion (T15, D69; T47).** *Catches:* a stagger on the player's screen that the host never plays, and an answer from the mod that leaves a lord stuck.
+
+| # | Step | Tries | Expected | Needs |
+|---|---|---|---|---|
+| L1 | A bomb on a rat ogre with the mark that makes it immune to staggers, then on one without it | 5 each | Marked: no stagger on either copy, the same damage. Unmarked: staggered at once, and the host follows | N26 |
+| L2 | The same with the mark that makes it immune only for a while: during that time, then after it | 3 each | During: no stagger. After: staggered at once | N26 |
+| L3 | T47 without the mod: a champion spawned 5 m away and left alone, so his arena entrance cuts his first attack | 10 | No fixed result. It shows whether the game alone gets him stuck | N21 |
+| L4 | T47 with the mod: the same | 10 | He gets stuck no more often than in L3, ±2 | – |
+| L5 | T47 with the mod: his entrance is over, then the client's answer to a swing is `cut` | 10 | He attacks again within 10 s, every time | N15, N16 |
+
+In L1 and L2 the host refuses the stagger in any case (D69). If the mark doesn't reach the client, its screen would show one and take it back. That fails the test and goes on the list as a finding, with the log line that shows why.
+
+### After the batches
+
+**M. Random run (every decision above).** For faults nobody thought of. Three copies on Legend, both clients fight by script: moving, dodging, blocking, pushing, light and heavy hits, shots and bombs, in random order. The enemies are picked at random from everything tested here, with a special every 10 s and at most one monster or lord at a time, and one stretch is an ordinary mission with its own hordes. The random seed is logged, so a run can be repeated. 20 minutes in the full run, 3 minutes in the short one (N27). It must always be true that:
+- there is no error, crash or freeze, and no copy stands still for more than 2 s
+- everything a client judged a hit is booked once, and nothing is booked that no client reported. Known exceptions are listed by name (T24, damage over time)
+- no enemy is dead on one copy and alive on another for more than 2 s
+- once nobody has been hit for 2 s, each player's health is the same on all copies
+- nobody stays held once the enemy that held them is dead
+- every refused or undone stagger, grab or catch has its reason in the log
+
+Anything it finds gets a test of its own, added here with its date.
+
+**What must stay the same**
+- *Hook check:* `check_hooks.py` finds every hook in the game's 6.14 code.
+- *Existing scenarios, unchanged:* `keep`, `pc_heavy`, `pc_push`, `pc_ranged`, `pc_elites`, `pc_specials`, `pc_monsters`, `pc_contact_gap`, `pc_sight` and `pc_63_*`. The same results as last time.
+
+**How it runs**
+- *In each batch:* first the N items, each proved in a short run. Then every case once, to find mistakes in the scripts. Then the full tries.
+- *A failed test* goes on the open items with its log lines, and is looked at first for a mistake in the script. Lance decides what gets fixed, and when. After a fix, the failed test and the tests of the same part run again.
+- *A test that can't fail proves nothing.* In the review, one case of each part runs with the mod's hook for it switched off, and must fail.
+- *The review* covers the fixes, the new test code and T41's change in `Client.lua`. After it: the tests of what its fixes touch, the random run, the older scenarios, then Lance's own play test of anything that was fixed.
+
+**What the test tool needs first**
+- **N14:** a recorder of how Lance plays a moment, and its replay from the same cue.
+- **N15:** attacks on command, as `T.force_attack` does for others, for the bestigor, standard bearer, shielded stormvermin and every lord, past the lord's entrance. Whether the Drachenfels sorcerer's rings need her own map is found out here.
+- **N16:** a hit, push, bomb or kill by the client at a chosen moment of a special's attack.
+- **N17:** a count of every bullet and arrow: arrived, hit, blocked, booked. On both copies and for the host's hero.
+- **N18:** every damage tick with its time and source, on both copies, and when a burning, pool, cloud or catch starts and ends.
+- **N19:** the Grail Knight with a shield. If the test copies don't have that career, the perk is given to Kruber by script.
+- **N20:** pairs of spots with each kind of cover, found as T41's wall was.
+- **N21:** a copy with the mod switched off, and a client that doesn't have it.
+- **N22:** a watch on an enemy's animation, speed and facing over time.
+- **N23:** "Cata 3 & Deathwish" loaded in a test copy, on both or on the host only, and switched on for a mission.
+- **N24:** a copy that starts with an extra action, or an entry that can't be copied.
+- **N25:** results of three copies compared, and both clients acting at the same moment.
+- **N26:** a monster with a chosen grudge mark.
+- **N27:** the random fight, and its checker.
+
+If one of these turns out to be impossible, the implementation session stops and asks Lance.
+
+**What this won't show**
+- *Feel and looks:* how any of this plays at high ping, whether a turned enemy looks right, how hard T25's single push feels. That stays with the big playtest, as do T17, T22 and T23.
+- *Real conditions:* Steam connections, four human players, bots leaving a real lobby, a lord in his own arena with its phases and helpers.
+- *Kinds of mods:* only Deathwish and changes made by the test. Other difficulty mods (T7) wait for play.
+- *Known differences, not tested as faults:* the damage a screen estimates (T50), a stagger right after a climb out of the ground (T51), a monster pushing players aside as it walks (T24), a blast's debuff (T27), a hit that takes the player down (T46).
+- *Decisions no test here covers:* D56 (one big playtest) and D65's look of an impact, which only a person can judge. The Chaos Wastes, Weaves and Versus aren't played.
+
+*Quick or slow:* with full tries nearly every part is slow (over 5 minutes), so its short run is one try of each case. *Time with game windows open, a guess* from about 12 s a try: two hours for batch 1, an hour and a quarter for batch 2, two hours for batch 3, and two and a half for the random run and the older scenarios. The windows can stay in the background, but the game itself can't be played meanwhile.
 
 ## Game facts the design rests on
 
