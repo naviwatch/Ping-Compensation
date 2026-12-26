@@ -18,7 +18,7 @@ Design agreed with Lance on 2026-11-10 in a `/grill` session.
 
 Lance chose to playtest step 1 on its own before step 2 goes on top, and to build step 2 in one go rather than in parts.
 
-`CLAUDE.md` describes the code as it is built. The handout for the other developer and for playtesters is [playtest-handout.md](playtest-handout.md).
+`CLAUDE.md` sums up the code as it is built, and [Design_Reference.md](../Design_Reference.md) describes it in full. The handout for the other developer and for playtesters is [playtest-handout.md](playtest-handout.md).
 
 ## Not yet tested
 
@@ -237,7 +237,7 @@ None. The mod is Lua only.
 
 ## Messages
 
-The exact fields are listed in `CLAUDE.md`. Any change to them bumps `VERSION`.
+The exact fields are listed in `Docs/Design_Reference.md` ("Network messages"). Any change to them bumps `VERSION`.
 
 - `pc_hello`, client to host every second. Step 2 adds the client's `attacks` switch.
 - `pc_hello_reply`, host to that client for every hello (step 2). A client shows nothing early unless it has heard one in the last 4 s.
@@ -797,7 +797,7 @@ As written (2026-11-17, `VERSION` 14; compiled and committed as `c508468`, not y
 - **The gas impact's radius** comes from the client's own copy of the globadier's actions: a thrown globe is a projectile and uses the throw's `initial_radius`; a suicide's gas uses its radius, as its action has no `initial_radius`.
 - **The vortex.** The host's own test leaves out every modded player it isn't holding or throwing out, so its throw-out still runs as in vanilla. After a throw-out the client waits the vortex's longest grace time (`player_ejected_bliss_time` plus 0.5 s) before it pulls or catches that player again, since it can't know the host's exact one. The catch is acknowledged with `pc_reaction_ack`, kind `catch`, with the vortex's network id.
 - **Damage alone.** A hit the host books from a client's report is left out, and so is a gas tick added from one. What follows a reported grab or catch is not, but its line names the attacker's action (`action=`), so the packmaster's drag or a vortex smash can be told from a real gap.
-- **Messages.** `VERSION` 14: `pc_aim`, `pc_arrow`, `pc_shots` and `pc_area` are new, and `pc_reaction_ack` gains kind `catch` (CLAUDE.md's "Network messages").
+- **Messages.** `VERSION` 14: `pc_aim`, `pc_arrow`, `pc_shots` and `pc_area` are new, and `pc_reaction_ack` gains kind `catch` ("Network messages" in `Docs/Design_Reference.md`).
 - **Not covered by 5.1:** the stormfiend's warpfire and the lords' missiles (build 6); the plague sorcerer's and the mutators' areas; the ratling gunner's and archer's hits on bots and players without the mod, which stay with the host as in vanilla.
 
 Approved additions (2026-11-17, D58, D59), written the same day (see "Approved additions as written" below):

@@ -185,4 +185,4 @@ The mod ships with the stagger and recoil timings learned from earlier playtests
 | Other Beastmen (3 types) | 0 of 153 | 0 of 7 |
 <!-- tally end -->
 
-**For developers:** the message version is 18 (`VERSION` in `Shared.lua`), so build 6.3 can't play with build 6.2 or earlier. `CLAUDE.md` lists every hook, message and log line, and the design brief's "Not yet tested" and "Fixes after the 2026-12-02 playtest" say what to look for in the logs.
+**For developers:** the message version is 18 (`VERSION` in `Shared.lua`), so build 6.3 can't play with build 6.2 or earlier. `Docs/Design_Reference.md` lists every hook, message and log line, and the design brief's "Not yet tested" and "Fixes after the 2026-12-02 playtest" say what to look for in the logs.
