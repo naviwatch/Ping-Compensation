@@ -16,7 +16,7 @@ When a change to the code lands, its detail goes in the reference. Here, change 
 - Goal: client-authoritative enemy melee, and the player's own effect on enemies shown on their own screen at once. A swing aimed at a remote player is judged on that player's own screen, on the frame their copy of the enemy fires the damage animation event, from their live position, block and dodge. What the player's own hits and blocks do to an enemy is decided on their screen too. The host books whatever the client reports and never second-guesses it. It is PvE, so game feel beats fairness.
 - Built so far: roadmap steps 1 to 4 and builds 5 to 6.3 (`VERSION` 18). What no playtest has shown yet is in the brief ("Not yet tested"), and what each build added is in the reference ("Build history").
 - Runs on both sides:
-  - **An enemy attacks a modded client.** The host announces the attack to that player (`pc_swing_begin`). Their screen turns its own copy of the enemy, judges the attack at that copy's damage frame, shows the result at once and answers (`pc_swing_answer`). The host leaves that player out of its own hit test and books the answer with the game's own damage code.
+  - **An enemy attacks a modded client.** The host announces the attack to that player (`pc_swing_begin`). Their screen turns its own copy of the enemy, judges the attack at that copy's damage frame (a single swing only if that copy can see them, by the game's own line-of-sight test), shows the result at once and answers (`pc_swing_answer`). The host leaves that player out of its own hit test and books the answer with the game's own damage code.
   - **A modded client hits an enemy.** Their screen works out the stagger or kill with the game's own maths, shows it at once and tells the host (`pc_stagger`, `pc_kill`, `pc_down`). The host books the damage as usual, skips its own stagger and plays the client's. This covers the enemies in `pc.REACTION_BREEDS`, and only while the client's enemy data is the host's (`Compat.lua`).
   - **The host's own copy** of anything a client already showed (the echo) is dropped on that client when it arrives. If the host refuses, the client undoes what it showed.
   - **Who takes part:** only remote human players whose client has said hello in the last 4 seconds, with the same `VERSION`. A client shows nothing early unless the host has replied in the last 4 seconds. Bots, the host's own hero and players without the mod stay vanilla.
@@ -67,7 +67,7 @@ All in `scripts/mods/Ping Compensation/`.
 - **A message can hold 500 characters at most** (VMF's limit), so long lists go in parts.
 - **`PLAYTEST_BUILD` is true,** which forces the debug log on. Set it to false for a public release.
 
-Not shown early yet, so still a ping late as in vanilla: staggers and kills on bulwarks (T14) and lords (T21; the troll chief's downs too, D64), from damage over time and lingering areas (T8) and from blasts the player didn't set off; and an enemy blast's debuff on the player (T27). Left out of a client-judged swing: the host's line-of-sight flag (T41).
+Not shown early yet, so still a ping late as in vanilla: staggers and kills on bulwarks (T14) and lords (T21; the troll chief's downs too, D64), from damage over time and lingering areas (T8) and from blasts the player didn't set off; and an enemy blast's debuff on the player (T27).
 
 ### Settings and chat commands
 No settings but the on/off toggle. The chat commands are all under `/pingcomp`:

@@ -1,6 +1,6 @@
 # Client-authoritative enemy melee
 
-Current stage: 5 Close, build 6.3 (`VERSION` 18), 2026-12-26. Lance's play test (part H) passed on the reviewed build `f244336` ("Build 6.3 play test"), and build 6.3's open items are closed. The review's two fixes are committed in `f244336` ("Build 6.3 review"). Test plan ("Build 6.3 test plan") approved by Lance on 2026-12-23 and committed in `b6db6a9`, its results in "Build 6.3 test results". The test tool's additions (N1 to N13) are in `local-test` `4f07bfd`, the test cases in `ba45a76`, `113c8ea` and `bdd50cf`, and the review's cases and set-up changes in `d2f4443`. Lance approved changes to A3 and B3 (2026-12-24), and that a stance change doesn't end a spawn (2026-12-25).
+Current stage: T41 (line of sight, built and tested by script 2026-12-26, see "T41: line of sight"), then T45, its test plan first. Before that: 5 Close, build 6.3 (`VERSION` 18), 2026-12-26. Lance's play test (part H) passed on the reviewed build `f244336` ("Build 6.3 play test"), and build 6.3's open items are closed. The review's two fixes are committed in `f244336` ("Build 6.3 review"). Test plan ("Build 6.3 test plan") approved by Lance on 2026-12-23 and committed in `b6db6a9`, its results in "Build 6.3 test results". The test tool's additions (N1 to N13) are in `local-test` `4f07bfd`, the test cases in `ba45a76`, `113c8ea` and `bdd50cf`, and the review's cases and set-up changes in `d2f4443`. Lance approved changes to A3 and B3 (2026-12-24), and that a stance change doesn't end a spawn (2026-12-25).
 
 ## Status
 
@@ -25,6 +25,7 @@ Lance chose to playtest step 1 on its own before step 2 goes on top, and to buil
 Lance asked on 2026-11-17 for a note of what hasn't been tested, so it isn't forgotten. The big playtest (D56) has had three sessions so far: 2026-11-25 (stopped at once), 2026-12-01 (a host and three modded clients, whose own hits stayed with the host because its data differed) and 2026-12-02 (a host and one modded client, whose own hits ran on their screen for the first time). What they showed is under "Playtest results" and in the "Results so far" line of each checklist. What no playtest's log has shown yet:
 
 - **Seen since in the automated tests of 2026-12-22** (one client at about 230 ms, `local-test/Testing_Brief.md`, run log), so only play itself is open: a leech's grab that lands, a pin after the host's leap has landed, the minotaur's charge, the rat ogre's jump slam, the Chaos spawn's grab, a troll's fall and death decided on a client, a vomit that hits and the stormfiend's beam. The host removing a bot was tested too, and failed (T35, fixed in build 6.3). Lance's play test of 2026-12-26 saw a pin after a landing twice.
+- **T41, line of sight** (2026-12-26). Shown by script only: no play or playtest has had an enemy swing at someone it couldn't see.
 - **Build 6.3 with testers.** Its cases ran by script and Lance played part H with two copies on one PC. Still to show: real Steam connections, more than one modded client, and bots leaving a real lobby.
 - **What the automated tests can still do** of the list below is T45 in `Docs/Open_Items.md`.
 - **The fixes of 2026-12-03.** No playtest with testers has run them yet (see "Fixes after the 2026-12-02 playtest"). The automated tests of 2026-12-22 and -23, and Lance's play test of 2026-12-26, ran on a build that has them.
@@ -1648,6 +1649,23 @@ Lance: "I think all five passed. I left a mark in one of the Chaos warrior tests
 | H5 | Pass | A bot left 3 times. Each time the client asked VMF to ping and was back within 0.21 s, with no "lost touch" message |
 
 The log puts the second mark in H2, the arrows step, which was run again at the end. The walking backwards is T53 in [the open items](../Open_Items.md).
+
+## T41: line of sight (2026-12-26)
+
+A client-judged swing ignored the host's line-of-sight flag, so an enemy could hit a modded player it couldn't see. Lance's decision (2026-12-26): "We will want this to work like the regular game, except each player/client handles this themselves (client authoritative)".
+
+Built: the client runs the game's own test (`AILineOfSightExtension.has_line_of_sight`) from its own screen at the damage frame of a single swing or a jump slam's landing, for the breeds whose host unit has the extension, and answers `miss`, "no line of sight". Nothing changes on the host and no message changes, so `VERSION` stays 18. Elites' sweeps, shoves, frenzy steps and monsters' boxes are as before, because the game never asks there. Not copied: the ungor archer's pause for its first 4 to 8 seconds.
+
+Tested by `local-test/scenarios/pc_sight.py` (one client at about 230 ms, a clan rat by a wall on Farmlands):
+
+| Case | Expected | Before (`f244336`) | With T41 |
+|---|---|---|---|
+| S1 the client steps behind the wall as the swing starts | miss, no line of sight, no health lost | 0 of 5: hit, booked, 6 lost | 5 of 5 |
+| S2 the same step to a spot in sight | hit, the same health lost on both copies | 5 of 5 | 5 of 5 |
+| H1 the unmodified game, the host's hero behind the wall | no damage | 3 of 3 | 3 of 3 |
+| H2 the same in sight | damage | 3 of 3 | 3 of 3 |
+
+Also: the hook check found 0 differences (118 inline hooks), the rat ogre's jump slam still judged as before (3 attempts), and no script or mod errors in any of these runs. Only clan rats were tried; the other breeds take the same path.
 
 ## Game facts the design rests on
 

@@ -5,10 +5,10 @@ local pc = mod.pc
 --   1. turns its copy of the enemy itself, by the game's own rules, from the player's live position and dodge (for an
 --      elite's sweep, only if this player is the one it attacks),
 --   2. judges the swing on the frame its copy of the enemy fires the damage animation event: reach and cone for single
---      swings, frenzy steps and shoves, the game's box for an elite's sweep or overhead, and for a monster's or lord's
---      attack (family E, build 6) the node's own box, arm sweep or slam capsule, on every modded player's screen; a
---      charge, a lord's lunge, spin or ground wave and a thrown axe on every frame of their window, and the jump slam
---      at its landing,
+--      swings (with the game's line of sight), frenzy steps and shoves, the game's box for an elite's sweep or overhead,
+--      and for a monster's or lord's attack (family E, build 6) the node's own box, arm sweep or slam capsule, on
+--      every modded player's screen; a charge, a lord's lunge, spin or ground wave and a thrown axe on every frame of
+--      their window, and the jump slam at its landing,
 --   3. plays its own block at once if it blocked, and sends the result to the host,
 --   4. shows the result at once: the enemy's recoil after a block (Reactions.lua) and, for a hit, the feedback,
 --      knockback and HP estimate (HitResults.lua).
@@ -544,6 +544,45 @@ end
 
 local function line_of_sight_world(unit)
 	return World.get_data(Unit.world(unit), "physics_world")
+end
+
+-- The game's generic damage frame does nothing while the host's line-of-sight flag is false
+-- (animation_callback_templates.lua:181). Only some breeds have the flag, those whose unit template gives the host's
+-- unit an AILineOfSightExtension, and a node with a damage frame of its own never asks (T41).
+local ok_templates, unit_templates = pcall(require, "scripts/network/unit_extension_templates")
+local sight_breeds = {} -- breed name -> whether the game tests line of sight for it
+local sight_test = { _offsets = {} } -- stands in for the extension, which this screen's copy of an enemy doesn't have
+
+local function has_sight_test(breed)
+	local known = sight_breeds[breed.name]
+
+	if known == nil then
+		known = false
+
+		local extensions, count = unit_templates.get_extensions(breed.unit_template, false, true)
+
+		for i = 1, count do
+			known = known or extensions[i] == "AILineOfSightExtension"
+		end
+
+		sight_breeds[breed.name] = known
+	end
+
+	return known
+end
+
+-- Whether the game would not let this swing land because the enemy can't see the player: the game's own test
+-- (AILineOfSightExtension.has_line_of_sight), from where this screen has the two.
+local function out_of_sight(swing, unit, target)
+	local breed = swing.breed
+
+	if not ok_templates or not breed.unit_template or not POSITION_LOOKUP[unit] or not has_sight_test(breed) then
+		return false
+	end
+
+	sight_test._physics_world = line_of_sight_world(unit)
+
+	return not AILineOfSightExtension.has_line_of_sight(sight_test, unit, { breed = breed }, target)
 end
 
 -- Family F: whether the game's own filter would let this disabler take this player, from what this screen knows of the
@@ -1815,6 +1854,9 @@ local function jump_damage_frame(swing, unit, target, t)
 			result, reason = "miss", "reach"
 		elseif not in_front then
 			result, reason = "miss", "cone"
+		elseif out_of_sight(swing, unit, target) then
+			-- The landing goes through the generic damage frame too.
+			result, reason = "miss", "no line of sight"
 		else
 			blocked, multiplier, improved, direction, through_block = would_block(swing, unit, target, status)
 
@@ -2207,6 +2249,9 @@ function client.damage_frame(unit, callback_name)
 		result, reason = "miss", family == "C" and "box" or "reach"
 	elseif not in_front then
 		result, reason = "miss", "cone"
+	elseif family == "A" and out_of_sight(swing, unit, target) then
+		-- Only single swings: B, C and D have damage frames of their own, and the hook (F) its own test below.
+		result, reason = "miss", "no line of sight"
 	else
 		local blocked
 
