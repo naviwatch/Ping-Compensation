@@ -1,6 +1,6 @@
 # Client-authoritative enemy melee
 
-Current stage: 2 Test plan, T45 (script tests of what builds 4 to 6.2 still have open): approved by Lance on 2026-12-26 ("T45 test plan"), nothing run yet. Next: 3 Implementation of its batch 1 (A to E), the test tool first. Before that: T41 (line of sight, built and tested by script 2026-12-26, committed in `d35b468`, see "T41: line of sight"), and 5 Close, build 6.3 (`VERSION` 18), 2026-12-26. Lance's play test (part H) passed on the reviewed build `f244336` ("Build 6.3 play test"), and build 6.3's open items are closed. The review's two fixes are committed in `f244336` ("Build 6.3 review"). Test plan ("Build 6.3 test plan") approved by Lance on 2026-12-23 and committed in `b6db6a9`, its results in "Build 6.3 test results". The test tool's additions (N1 to N13) are in `local-test` `4f07bfd`, the test cases in `ba45a76`, `113c8ea` and `bdd50cf`, and the review's cases and set-up changes in `d2f4443`. Lance approved changes to A3 and B3 (2026-12-24), and that a stance change doesn't end a spawn (2026-12-25).
+Current stage: 3 Implementation, T45 (script tests of what builds 4 to 6.2 still have open). **Batch 1 (A to E) has been run** (2026-12-29 and 2026-12-30, results beside each part's plan): four bugs for the open items (T54 to T57), and C2 waits for Lance to show it at batch 3's sitting. Next: batch 2 (F and G), in a session of its own. Test plan ("T45 test plan") approved by Lance on 2026-12-26 and committed in `850efee`. Before that: T41 (line of sight, built and tested by script 2026-12-26, committed in `d35b468`, see "T41: line of sight"), and 5 Close, build 6.3 (`VERSION` 18), 2026-12-26. Lance's play test (part H) passed on the reviewed build `f244336` ("Build 6.3 play test"), and build 6.3's open items are closed. The review's two fixes are committed in `f244336` ("Build 6.3 review"). Test plan ("Build 6.3 test plan") approved by Lance on 2026-12-23 and committed in `b6db6a9`, its results in "Build 6.3 test results". The test tool's additions (N1 to N13) are in `local-test` `4f07bfd`, the test cases in `ba45a76`, `113c8ea` and `bdd50cf`, and the review's cases and set-up changes in `d2f4443`. Lance approved changes to A3 and B3 (2026-12-24), and that a stance change doesn't end a spawn (2026-12-25).
 
 ## Status
 
@@ -1685,6 +1685,8 @@ What each test must show, written before any test code. T45 checks what builds 4
 
 If a script can't play another moment after two honest attempts, Lance is asked to show that one too.
 
+*Batch 1's sitting, 2026-12-29* (saved in `local-test/scenarios/recordings/t45/`): three good tries each of the push, the kill in the air, the packmaster and the ratling gunner. None of 8 vortex tries counted: Lance found they couldn't get out once it pulled. The game's movement code bears that out: while pulled, the part of the player's own movement away from the vortex is replaced by the pull (`player_unit_locomotion_extension.lua:404`), and `Areas.lua` pulls with the game's formula. Try 8 did get out, by leaving from the very rim (7.97 m of 8.00) before the vortex came back, so C16's script plays that.
+
 **Set-up and terms**
 - *Set-up:* a host and one client, `T.lag(0.075)` on both (about 230 ms ping), 60 fps, on Normal unless said, without bots. The client plays the Handmaiden with sword and shortbow, or with spear and shield where a row says shield. The host's hero is a career that takes the same damage, checked once with a clan rat's hit.
 - *At once:* in the frame of the hit or the next one. *Late:* 0.15 s or more after it.
@@ -1716,6 +1718,33 @@ If a script can't play another moment after two honest attempts, Lance is asked 
 | A9 | Hit a standard bearer while it plants its standard in the way that can't be staggered | 5 | No stagger on either copy. The same damage on both | N15 |
 | A10 | Kill enemies beside a planted standard, which heals them | 5 | Dead at once, and dead on the host. None comes back | N15 |
 
+*Changed 2026-12-27, approved by Lance: the shielded stormvermin's overhead is dropped from A1, A2, A3 and A8, because the game gives it none (its behaviour tree has only a sweep, a shove and two frenzy combos). Its other steps stay, and A8 covers the bestigor and the standard bearer.*
+
+*Changed 2026-12-29, approved by Lance:*
+- *A1: on Normal each of these hits takes 12.5 health, not 15 or 30, because the game lets no single hit take more than a tenth of the hero's health there (`damage_percent_cap` 0.1). A1 also runs on Legend, where the figure is the control's.*
+- *A6: a light hit or a push on the bestigor or the shielded stormvermin passes when neither copy staggers and their health matches, because the game itself doesn't stagger them with those.*
+- *A6, added the same day: a light hit on the standard bearer passes the same way. Both tries so far hit its left arm and staggered it on neither copy.*
+- *A7: the shielded stormvermin's shield can't break (`unbreakable_shield`), so A7 breaks a clan rat's shield with the elven axe and goes on hitting.*
+- *A2 and A4, added the same day: the standard bearer's shove is dropped, because the game can't make one. Its targeting (`perception_standard_bearer`) never sets the "target is standing" flag the shove needs, and it never shoved with or without the mod.*
+- *A8, added the same day: it is played as Kruber with the two-handed hammer, because none of the Handmaiden's weapons staggers a bestigor in the middle of its overhead.*
+
+*Results, A, 2026-12-29 (the installed `d35b468`, host and client at about 230 ms, 60 fps; runs `2026-12-29-212703` to `-224839`):*
+
+| # | Result | What was seen |
+|---|---|---|
+| A1 | Pass | Normal: 12.5 from every hit, as in the control. Legend: 50 from the bestigor's and the standard bearer's sweeps, 40 from the shielded stormvermin's, 100 from both overheads, as in the control |
+| A2 | Pass | 3 of 3 missed for each, nothing booked |
+| A3 | Pass | No health lost, the same stamina spent as in the control (2 for a sweep, 7 for an overhead), and the enemy recoiled at once with the host following |
+| A4 | **Fail (T54)** | The bestigor's and the shielded stormvermin's shoves pushed the client twice at 7 m/s, standing and blocking (12 of 12). The control is pushed once. No health lost |
+| A5 | Pass | Standing: 8 hits of 4. Blocking: nothing. Stepping back: each step judged on its own, with health to match. The pauses are the control's (0.57, 0.81, 1.26, 1.67 s). Stepping back from the plain frenzy the client takes 1 hit, the control 2 or 3 |
+| A6 | Pass | Every stagger and death shown at once, the host following and agreeing (no `host check` disagreement), with the same health on both copies. 50 of 50 |
+| A7 | Pass | The first hit broke the raised shield, the next killed, 5 of 5; the host refused nothing. A shield rat spawned alone holds its shield down, so the script raises it, as a horde's is |
+| A8 | Pass | The heavy hit staggered it at once and nothing was booked, 3 of 3 for each, as Kruber with the two-handed hammer |
+| A9 | **Fail (T55)** | The client showed a stagger and the host refused it (`place_standard_stagger_immune`), 5 of 5. The damage matches |
+| A10 | Pass | The gor beside the standard died at once on the client and was dead on the host, 5 of 5 |
+
+No `host damage alone` line and no mod or script error. For T50: each elite's hit was booked as the client's screen had estimated it. The one difference was a stray ungor's hit (estimated 6, booked 4.5).
+
 **B. Specials stopped in time (build 5: D22, D23, D26, D28, D52, D53).** *Catches:* a hold that still lands after the player stopped it, the main risk of deciding on two machines, and staggers shown where the game ignores them.
 
 | # | Step | Tries | Expected | Needs |
@@ -1729,6 +1758,27 @@ If a script can't play another moment after two honest attempts, Lance is asked 
 | B7 | A bomb on it during the run | 3 | It staggers at once, and the host follows | N16 |
 | B8 | A bomb on it once its detonation has begun | 5 | Dead at once on the player's screen, then on the host. Its gas appears where the host had it, within 0.5 m on both copies | N16 |
 | B9 | Light hits on a ratling gunner aiming and firing, a warpfire thrower turning and firing, a packmaster dragging the host's hero and a gutter runner pinning them | 5 each | No stagger on either copy, as in the normal game | N16 |
+
+*Changed 2026-12-30, approved by Lance:*
+- *B1, the push: it is expected to do nothing, as in the normal game: no stagger on either copy, and the hook lands as it would. No weapon's push staggers a packmaster on Normal (the game scores it 0.2, and 8 is needed).*
+- *B1, the heavy hit: it is tried with Sienna's flaming flail, because neither the Handmaiden's sword nor her spear and shield staggers a hooking packmaster, with or without the mod (Lance: "Try other weapons").*
+
+*Results, B, 2026-12-30 (the installed `d35b468`, host and client at about 230 ms, 60 fps; runs `local-test/runs/2026-12-30-*`):*
+
+| # | Result | What was seen |
+|---|---|---|
+
+| B1 | Pass | Push, 5 of 5 with the flaming flail: no stagger on either copy, and the hook landed as it would. Heavy, on Veteran (approved), 5 of 5: staggered at once, no hold, nothing booked. On Normal the flail kills the packmaster and on Legend it doesn't stagger it |
+| B2 | Pass | Staggered at once and no pin on either copy, 5 of 5 |
+| B3 | Pass | Dead on the client the frame it was hit and dead on the host, no pin, 5 of 5. The kill plays two of Lance's recorded tries, with the runner's health cut to almost nothing so that any hit kills. 4 more tries didn't reach it |
+| B4 | Pass | Staggered at once and no hold, 3 of 3 in the wind-up and 3 of 3 with the beam on its way |
+| B5 | Pass | No hold shown and the kill counted on the host, 3 of 3 for the packmaster, the gutter runner and the leech |
+| B6 | Pass | No stagger on either copy and the same damage on both, 3 of 3 each for light, heavy and push |
+| B7 | Pass | Staggered at once with the host following, 3 of 3, on Legend with the bomb 4 m beside it: on it, the bomb kills |
+| B8 | Pass | Dead on the client within a frame and then on the host, with the gas at the same point on both copies, 5 of 5 |
+| B9 | Pass | No stagger on either copy, 5 of 5 for each of the five |
+
+*Changed 2026-12-30, approved by Lance: B1's heavy hit runs on Veteran.*
 
 **C. Shots, jets, gas and vortices (build 5.1: D2, D5, D53, D55, D58, D59).** *Catches:* bullets, arrows or damage ticks that count twice, count for the host's view, or get lost. C13 and C14 run on Legend, because on Normal the gas does no damage on impact and the test couldn't see it. The tool heals the player between ticks there, so they don't go down.
 
@@ -1751,6 +1801,36 @@ If a script can't play another moment after two honest attempts, Lance is asked 
 | C15 | Blightstormer's vortex: stand in its way | 5 | Caught at once, confirmed by the host and never undone. The host throws the player out, and it doesn't catch them again for 5 s | N18 |
 | C16 | Walk away from its outer part | 3 | Pulled, not caught, on both copies | N14, N18 |
 
+*Changed 2026-12-30, approved by Lance: C11 steps in for 1.5 s, out for 1.5 s and in again, because the fire burns for only 4 to 5 s.*
+
+*Changed 2026-12-30, approved by Lance: in C11 the test makes the ground fire burn 10 s instead of 4 s, in the test's own game copies only, because the fire was gone before the player stepped back into it. The game and the mod are not changed.*
+
+*Changed 2026-12-30, approved by Lance: C16 expects the same as the normal game, not "pulled, not caught", because the normal game also catches a hero who walks out from the vortex's outer part (from 0.8 and from 0.95 of its pull radius).*
+
+*Results, C, 2026-12-30 (the installed `d35b468`, host and client at about 230 ms, 60 fps; runs `local-test/runs/2026-12-30-*`):*
+
+| # | Result | What was seen |
+|---|---|---|
+
+| C1 | Pass | Every bullet that hit was shown and booked once, none from the host's own stream, 5 of 5 streams |
+| C2 | Not run | The script found no cover on Farmlands that hides a crouched hero from the gunner: at the one spot it had, the bullets pass under it. To be shown by Lance, as the plan says for a moment a script can't play |
+| C3 | Pass | 16% of the bullets hit while strafing with the mod, 14.6% in the control, 5 streams each |
+| C4 | Pass (as the control, approved) | Shield: with the mod 3 bullets got past it in one of 3 streams (1.5 health), in the control 1 in each of 3 (0.5 a time). Guard spent alike (peak 15 to 19 with the mod, 14 to 16 without). Sword: stops no bullets, 3 of 3, as in the control. The share of bullets hitting matches too |
+| C5 | **Fail (T57)** | After the gunner died on the client, about two more bullets were fired in the next 0.15 s, and one that hit was booked, 0 of 3. The control's stream ends at once, 3 of 3 |
+| C6 | Pass | Each arrow was a hit, a miss or a block on the client and booked once or not at all: standing 10 of 10, dodging 5 of 5, shield 5 of 5 |
+| C7 | Pass | The same for every arrow of four archers, 5 of 5 volleys |
+| C8 | **Fail (T56)** | Each tick is the control's 6.5, but they come every 0.3 s, 5 to a jet. In the control they come every 0.6 s, 7 to a jet |
+| C9 | Pass | No fire on either copy, 3 of 3 |
+| C10 | Pass | The Grail Knight isn't set on fire and the Handmaiden is, 3 of 3 each, as in the controls |
+| C11 | Pass | Burning started and stopped with each step, two ticks 0.75 s apart per stay, none outside and none of the host's own, 5 of 5. The fire burned 10 s in the test's copies (approved) |
+| C12 | Pass | 4 health a tick, a tick a second while inside, none outside, 3 of 3 |
+| C13 | Pass | 10 on impact, then 15 a second, the last about 7 s after it, 5 of 5, as in the control |
+| C14 | Pass (as the control, approved) | 40 on impact, then 10 twice, a second apart, 3 of 3, with and without the mod. The plan's "for 3 s" is one tick more than the game gives |
+| C15 | Pass | Caught at once, confirmed by the host and never undone, thrown out, and not caught again, 5 of 5 |
+| C16 | Pass | As the normal game, 3 of 3 |
+
+*Changed 2026-12-30, approved by Lance: C4 and C14 pass as the control shows them (a bullet now and then gets past a raised shield in the normal game too, and the game's death gas ticks twice after the impact). C2 is shown by Lance at batch 3's sitting.*
+
 **D. More line of sight (T41's decision).** *Catches:* a breed or a kind of cover where the client's test and the game's differ. In the review, T41's change in `Client.lua` is read too.
 
 | # | Step | Tries | Expected | Needs |
@@ -1758,6 +1838,17 @@ If a script can't play another moment after two honest attempts, Lance is asked 
 | D1 | A marauder, a gor, a stormvermin's single swing and an ungor archer up close: step behind the wall as the swing starts | 3 each | Miss, "no line of sight", no health lost | – |
 | D2 | The same step to a spot in sight | 3 each | Hit | – |
 | D3 | Clan rat with other cover: a thin post, a low fence, a closed door, a ledge above it, another enemy in between | 3 each | The same answer the unmodified game gives the host's hero at the same two spots | N20 |
+
+*Changed 2026-12-30, approved by Lance: D1 and D2 try a plague monk's single swing instead of a stormvermin's, because the game gives the stormvermin none.*
+
+*Results, D, 2026-12-30 (the installed `d35b468`, host and client at about 230 ms, 60 fps; runs `local-test/runs/2026-12-30-*`):*
+
+| # | Result | What was seen |
+|---|---|---|
+
+| D1 | Pass | Miss for "no line of sight" and no health lost, 3 of 3 each for the marauder, the gor, the plague monk and the ungor archer |
+| D2 | Pass | Hit, 3 of 3 each |
+| D3 | Pass | Post, low fence, ledge and another enemy in between: the client's answer is the game's own, 3 of 3 each. Closed door: both times the rat beats on the door instead of swinging, 3 of 3 each. The test makes the door unbreakable, or the beating breaks it |
 
 **E. Enemies that walk backwards (T53).** *Catches:* the mod's turning of an enemy making it walk where the game wouldn't. It also tells whether the test tool causes it.
 
@@ -1767,6 +1858,18 @@ If a script can't play another moment after two honest attempts, Lance is asked 
 | E2 | The same for a stormvermin and a marauder, without the hold | 2 each, with and without the mod | As E1 | N21, N22 |
 
 If it happens only with the hold, T53 is the tool's doing and closes. If it happens without the mod too, it is the game's.
+
+*Results, E, 2026-12-30 (the installed `d35b468`, host and client at about 230 ms, 60 fps; runs `local-test/runs/2026-12-30-*`):*
+
+| # | Result | What was seen |
+|---|---|---|
+
+| E1 | Pass on the longer rerun (approved) | With the one-attack hold, 6 tries each, the mod on and off in turns: 13% with the mod, 10% without. The first run (3 each, all the mod's tries first) read 22% and 8%, over the limit: single tries range from 7% to 29% either way. Without the hold, 3 each: 1.0% with, 2.4% without |
+| E2 | Pass | Stormvermin: 2.3% (host) and 2.0% (client) of the time with the mod, 0.2% without. Marauder: 2.6% with, 3.1% without |
+
+So T53 is the test tool's doing: the walking shows with the one-attack hold, with the mod and without it, and hardly at all without the hold.
+
+*Changed 2026-12-30, approved by Lance: E1 counts on the run with 6 tries each, and T53 closes.*
 
 ### Batch 2: enemy data, Deathwish and three copies
 
